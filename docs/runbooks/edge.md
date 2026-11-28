@@ -184,6 +184,8 @@ In the tunnel → **Public Hostname** → **Add a public hostname**:
 | HTTP Settings → **HTTP Host Header** | **empty** | the connector then sends the visitor's host, which Caddy's site and Django's `ALLOWED_HOSTS` know |
 | Access → **Protect with Access** | **on**, with the team name and the AUD tag of [step 2](#2-the-access-application) | the connector checks Access's token on every request itself, and refuses a request that skipped Access |
 
+Give the tunnel nothing else: no other public hostname, and **no private network route** (CIDR or hostname routes for WARP). A WARP client routed through the tunnel would reach Caddy from the connector's address, so Caddy would believe whatever `CF-Connecting-IP` it sent, and it would not pass through this Access application.
+
 Save. The tunnel shows *Inactive* until the stack starts its connector ([step 7](#7-deploy)): nothing answers on the name before then.
 
 ## 6. The host's files and settings
