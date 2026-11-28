@@ -148,6 +148,7 @@ This loses data, so it is a decision, not a reflex:
 - `deployed.log` has the new line. The old images stay on disk for `rollback`; `docker image prune` only after you are sure.
 - The CHANGELOG already has the release notes; nothing to edit on the server.
 - If the release changed **Caddy**, the Caddyfile or the maintenance page, the deploy restarted Caddy behind the gates, so it already applies.
+- With a tunnel or a LAN address ([edge.md](edge.md)), and the release's notes name Caddy or the edge: run [its checks](edge.md#8-the-checks-after-the-deploy), the visitor's address from each place and a signed-in page through the tunnel.
 - If anything about the release surprised you, write it in the incident log or the next release's notes.
 
 ## Turning the Django admin on or off

@@ -7,6 +7,7 @@ Written for the maintainer, who runs the production VPS alone. Each page can be 
 | Set up the server for the first time (H8.6): Debian, rootless Docker, no `docker` group | [vps-setup.md](vps-setup.md) |
 | Run the pilot: the 0.x releases, what to try for real, when v1.0.0 can follow | [pilot.md](pilot.md) |
 | Put a release on the server, or undo a bad one | [deploy-rollback.md](deploy-rollback.md) |
+| Reach the server through a Cloudflare tunnel or on a LAN address, with a certificate you provide | [edge.md](edge.md) |
 | Check backups, run the quarterly drill, restore, prune offsite | [backup-restore.md](backup-restore.md) |
 | Record the result of a drill | [drill-log.md](drill-log.md) |
 | Invite or offboard someone, reset a lost second factor, rotate a key | [user-admin.md](user-admin.md) |
@@ -31,3 +32,4 @@ Written for the maintainer, who runs the production VPS alone. Each page can be 
 | **Every quarter** | the offsite restore drill, then a line in [drill-log.md](drill-log.md) |
 | **At most every 90 days** | review `.trivyignore.yaml` and the exception register ([vulnerability-exceptions.md](vulnerability-exceptions.md)) |
 | Before they expire | the SMTP and offsite credentials |
+| With the edge modes ([edge.md](edge.md)) | the site's certificate before it expires (`bash init.sh` warns 30 days ahead) and the private CA before its own date; monthly, the Access policy's list against the application's people; exception X16 by 2027-02-26 |

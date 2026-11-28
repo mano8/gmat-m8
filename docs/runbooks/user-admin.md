@@ -42,6 +42,8 @@ Group administrators set everything up under **Administration** in the menu; not
 
 ## Inviting a person
 
+Behind a Cloudflare tunnel with Access in front, the maintainer adds the person's address to the Access policy **before** you send the invitation, or the link will not open ([edge.md](edge.md#people-and-access)).
+
 People → **Invite someone** (`/org/invitations/new/`). Choose the email, the person's full name (required: the application shows people by name, never by address), the role and where it applies. Rules the screen enforces:
 
 - An invitation lives **72 hours**. The person opens the link, sets a password, and for a privileged role (`GROUP_ADMIN`, `MATERIAL_MANAGER`, `ENGINEER`) enrolls MFA at the first sign-in. The link works once.
@@ -74,7 +76,7 @@ When someone leaves: People → the person → **Offboard**. In one transaction 
 
 ## Changing an email address
 
-A group administrator starts it from the person's page (**Change email**). It is deliberately slow:
+A group administrator starts it from the person's page (**Change email**). Behind a Cloudflare tunnel, both addresses stay in the Access policy until the change applies or is cancelled ([edge.md](edge.md#people-and-access)). It is deliberately slow:
 
 1. The **new** address gets a confirmation link (24 hours, single use).
 2. The **old** address gets a cancel link, valid until the change applies. This is how a hijacked change is stopped.

@@ -72,6 +72,8 @@ Assume the worst until shown otherwise.
    | Database role passwords and `POSTGRES_PASSWORD` | change the roles in PostgreSQL (`ALTER ROLE …`) and `.env` together, then recreate the services. On a rebuilt server, initialise with new values |
    | `GITHUB_READ_TOKEN` | empty here, as the packages are public. A fork with private packages revokes it at GitHub and creates a new classic one with only `read:packages` |
    | `SMTP_PASSWORD` | change at the relay |
+   | The tunnel's token (`tunnel/token`, with the tunnel on) | **Rotate token** in Cloudflare with *Also disconnect existing replicas*, then the new file on the new server ([edge.md](edge.md#renewal-and-rotation)) |
+   | The site's key (`tls/key.pem`, with `EDGE_TLS=files`) | a new certificate and key from the CA, never the old pair ([edge.md](edge.md#renewal-and-rotation)). The private CA's key never was on the server, so the CA stays, unless the maintainer's machine is also in doubt |
    | The VPS's append-only offsite credentials | revoke and re-issue at the storage provider |
    | `RESTIC_PASSWORD` | `restic key passwd` (or `key add` then `key remove` of the old one), **from the maintainer's machine** with the admin credentials; update the offline copy and the VPS's `.env` |
    | `MFA_ENCRYPTION_KEYS` | new key, `manage reencrypt_mfa`, and a leak needs resets for everybody: [user-admin.md](user-admin.md#rotating-the-mfa-key) |
