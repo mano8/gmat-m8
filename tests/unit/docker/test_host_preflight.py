@@ -358,7 +358,9 @@ class TestCaddyFiles:
         page.chmod(0o600)
         result = refused_before_anything(ready)
         uid = os.getuid()  # the world's containers' uid (CONTAINER_UID), 1000 on the host
-        assert f"caddy/maintenance/index.html is closed to the containers' uid {uid}" in result.stderr
+        assert (
+            f"caddy/maintenance/index.html is closed to the containers' uid {uid}" in result.stderr
+        )
         assert "run bash init.sh" in result.stderr
         assert page.stat().st_mode & 0o777 == 0o600
 
