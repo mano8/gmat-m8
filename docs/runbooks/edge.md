@@ -295,10 +295,10 @@ Then view the page's source and search for `cdn-cgi`: nothing. A `/cdn-cgi/…` 
 
 **The host in an email link.** Ask for a password reset for your own account, from the sign-in page. The link in the mail starts with the host `init.sh` printed. Open it through the tunnel: Access first, then the reset page, and the address bar no longer shows the token.
 
-**No Access token in the logs:**
+**Neither Access's token nor the person's email in Caddy's logs:**
 
 ```bash
-dc logs caddy | grep -ci 'cf-access-jwt-assertion'      # 0
+dc logs caddy | grep -ciE 'cf-access-(jwt-assertion|authenticated-user-email)'   # 0
 ```
 
 ## People and Access
@@ -352,13 +352,18 @@ Running `./deploy.sh` again with the same version does not do this: it recreates
    dc up -d --no-deps --force-recreate cloudflared
    ```
 
+   A deploy recreates the connector too, so the next `./deploy.sh` would also read the new file.
+
 3. The tunnel shows one connector again, *Healthy*. Check 3 of [step 8](#8-the-checks-after-the-deploy) passes.
 
 **Exception X16** is reviewed by 2027-02-26, and again before v1.0.0.
 
 ## Turning a mode off
 
-Set the keys back to their defaults (`EDGE_PROXY=none`, an empty `COMPOSE_PROFILES`, `EDGE_TLS=acme` for a public name, an empty `EDGE_EXTRA_HOST`), fix `DJANGO_ALLOWED_HOSTS` and `DJANGO_CSRF_TRUSTED_ORIGINS`, run `bash init.sh` and `./deploy.sh` with the version running: a changed setting recreates Caddy. Remove the connector, which no profile starts any more: `dc --profile tunnel rm --stop --force cloudflared`. Then delete the public hostname in Cloudflare, or the whole tunnel, and the Access application.
+1. Set the keys back to their defaults: `EDGE_PROXY=none`, an empty `COMPOSE_PROFILES`, `EDGE_TLS=acme` for a public name, an empty `EDGE_EXTRA_HOST`.
+2. Fix `DJANGO_ALLOWED_HOSTS` and `DJANGO_CSRF_TRUSTED_ORIGINS`.
+3. Run `bash init.sh`, then `./deploy.sh` with the version running. A changed setting recreates Caddy. Outside the tunnel mode, the deploy also removes the connector, behind the gates: left running, it would go on sending the tunnel's visitors to a Caddy that no longer believes it, all with one address.
+4. Delete the public hostname in Cloudflare (or the whole tunnel) and the Access application.
 
 ## When it does not work
 

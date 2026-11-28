@@ -48,10 +48,15 @@ def ready(world: World) -> World:
 
 
 class TestTheDefaultMode:
-    def test_starts_no_connector(self, ready: World) -> None:
+    def test_starts_no_connector_and_removes_one_left_from_the_tunnel(self, ready: World) -> None:
+        """A connector of the mode before would keep sending the tunnel's visitors to a Caddy
+        that no longer believes it: removed behind the gates, with Caddy."""
         result = ready.run("deploy.sh", VERSION)
         assert result.returncode == 0, result.stderr
-        assert not [line for line in ready.docker_log() if "cloudflared" in line]
+        log = ready.docker_log()
+        assert not [line for line in log if "cloudflared" in line and "rm --stop" not in line]
+        in_order(log, "up -d --no-deps caddy", "rm --stop --force cloudflared", "stop web worker")
+        assert log[position(log, "rm --stop --force cloudflared")].startswith("MW ")
         assert "edge: EDGE_TLS=acme, EDGE_PROXY=none, the site answers gmat.test" in result.stderr
         assert "the links in email use https://gmat.test" in result.stderr
 
@@ -125,13 +130,31 @@ class TestRefusedBeforeAnything:
         assert stat_key in ready.nsenter_log()
 
 
+class TestTheEdgeDirectories:
+    @pytest.mark.parametrize("name", ["tls", "tunnel"])
+    def test_one_missing_is_refused_before_anything(self, ready: World, name: str) -> None:
+        """Docker creates neither (create_host_path: false): an upgrade that skipped init.sh would
+        otherwise stop at Caddy's validation with Docker's own message."""
+        if name == "tunnel":
+            tunnel_mode(ready)
+        (ready.stack / name).rename(ready.stack / f"{name}.aside")
+        result = refused_before_anything(ready)
+        assert f"{name}/ is missing or not a directory: run bash init.sh" in result.stderr
+
+    def test_the_connector_s_is_not_needed_without_the_tunnel(self, ready: World) -> None:
+        (ready.stack / "tunnel").rmdir()
+        result = ready.run("deploy.sh", VERSION)
+        assert result.returncode == 0, result.stderr
+
+
 class TestFilesMode:
     def test_a_key_given_to_the_containers_deploys(self, ready: World) -> None:
         files_mode(ready)
         result = ready.run("deploy.sh", VERSION)
         assert result.returncode == 0, result.stderr
         assert "tls/cert.pem names gmat.test, valid until " in result.stderr
-        assert not [line for line in ready.docker_log() if "cloudflared" in line]
+        log = ready.docker_log()
+        assert not [line for line in log if "cloudflared" in line and "rm --stop" not in line]
 
 
 class TestTheTunnelMode:
@@ -147,16 +170,17 @@ class TestTheTunnelMode:
             "caddy validate",
             "run --rm --no-deps -T caddy-perms",
             "up -d --no-deps caddy",
-            "up -d --no-deps cloudflared",
+            "up -d --no-deps --force-recreate cloudflared",
             "stop web worker",
         )
         assert not log[position(log, "pull --quiet cloudflared")].startswith("MW ")
-        assert log[position(log, "up -d --no-deps cloudflared")].startswith("MW ")
+        assert log[position(log, "up -d --no-deps --force-recreate cloudflared")].startswith("MW ")
+        assert not [line for line in log if "rm --stop --force cloudflared" in line]
         assert "Caddy believes CF-Connecting-IP from 172.30.90.250 alone" in result.stderr
 
     def test_a_connector_that_does_not_start_keeps_the_gates_on(self, ready: World) -> None:
         tunnel_mode(ready)
-        result = failed_deploy(ready, "up -d --no-deps cloudflared")
+        result = failed_deploy(ready, "up -d --no-deps --force-recreate cloudflared")
         assert "the tunnel's connector (cloudflared) did not start" in result.stderr
         assert ready.gates() == (True, True)
         assert ready.state("STEP") == "4"
@@ -176,8 +200,25 @@ class TestTheTunnelMode:
         result = ready.run("recover.sh", "rollback")
         assert result.returncode == 0, result.stderr
         log = ready.docker_log()
-        in_order(log, "up -d --no-deps caddy", "up -d --no-deps cloudflared", "stop web worker")
-        assert log[position(log, "up -d --no-deps cloudflared")].startswith("MW ")
+        connector = "up -d --no-deps --force-recreate cloudflared"
+        in_order(log, "up -d --no-deps caddy", connector, "stop web worker")
+        assert log[position(log, connector)].startswith("MW ")
+
+    def test_recover_starts_it_with_a_caddy_that_was_up(self, ready: World) -> None:
+        """A connector that crashed comes back behind the gates, or the tunnel's visitors would
+        get Cloudflare's error instead of the gate's page for the whole recovery."""
+        tunnel_mode(ready)
+        failed_deploy(ready, "backup run --wait")
+        result = ready.run("recover.sh", "rollback")
+        assert result.returncode == 0, result.stderr
+        log = ready.docker_log()
+        assert not [line for line in log if "caddy-perms" in line], "Caddy was up: left as it is"
+        assert log[position(log, "up -d --no-deps --force-recreate cloudflared")].startswith("MW ")
+
+    def test_a_connector_that_cannot_be_removed_keeps_the_gates_on(self, ready: World) -> None:
+        result = failed_deploy(ready, "rm --stop --force cloudflared")
+        assert "of the mode before could not be removed" in result.stderr
+        assert ready.gates() == (True, True)
 
 
 class TestInit:
@@ -187,6 +228,8 @@ class TestInit:
         return result
 
     def test_prepares_the_directories_and_checks_the_settings(self, world: World) -> None:
+        (world.stack / "tls").rmdir()  # a checkout from before the edge modes
+        (world.stack / "tunnel").chmod(0o700)
         result = self.run_init(world)
         for name in ("tls", "tunnel"):
             assert mode(world.stack / name) == 0o755, name
@@ -252,6 +295,7 @@ class TestInit:
     @pytest.mark.parametrize("name", ["tls", "tunnel"])
     def test_a_directory_that_is_a_link_is_refused(self, world: World, name: str) -> None:
         (world.stack / "elsewhere").mkdir()
+        (world.stack / name).rmdir()
         (world.stack / name).symlink_to(world.stack / "elsewhere")
         result = world.run("init.sh")
         assert result.returncode != 0

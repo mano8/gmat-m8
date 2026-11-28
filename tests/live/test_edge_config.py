@@ -25,9 +25,14 @@ pytestmark = pytest.mark.live
 
 DEFAULTS = {"EDGE_TLS": "acme", "EDGE_PROXY": "none", "EDGE_EXTRA_HOST": ""}
 EDGE_LINE = re.compile(
-    r"^\s*(import (edge/|edge-|web-forwarded)\S*|request>headers>Cf-Access-Jwt-Assertion delete)$"
+    r"^\s*(import (edge/|edge-|web-forwarded)\S*"
+    r"|request>headers>Cf-Access-(Jwt-Assertion|Authenticated-User-Email) delete)$"
 )
-ACCESS_TOKEN = "request>headers>Cf-Access-Jwt-Assertion"
+# What Cloudflare Access adds to each request it lets through: its token and the person's email.
+ACCESS_HEADERS = (
+    "request>headers>Cf-Access-Jwt-Assertion",
+    "request>headers>Cf-Access-Authenticated-User-Email",
+)
 COMMENT = re.compile(r"^\s*#")
 
 
@@ -79,8 +84,9 @@ def drop_every_modes_additions(config: dict[str, Any]) -> int:
             assert request.pop("delete") == ["Cf-Connecting-Ip"]
             removed += 1
         fields = node.get("fields")
-        if isinstance(fields, dict) and ACCESS_TOKEN in fields:
-            assert fields.pop(ACCESS_TOKEN) == {"filter": "delete"}
+        if isinstance(fields, dict) and ACCESS_HEADERS[0] in fields:
+            for header in ACCESS_HEADERS:
+                assert fields.pop(header) == {"filter": "delete"}
             removed += 1
     return removed
 

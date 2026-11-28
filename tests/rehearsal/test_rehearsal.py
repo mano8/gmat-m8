@@ -352,13 +352,15 @@ def test_a_deploy_in_each_edge_mode_and_back(world: World) -> None:
             f"EDGE_PROXY=cloudflare: deployed, connector at {address}, gate {window(result.stderr)}"
         )
 
-        world.compose("rm", "-fs", "cloudflared")
         for name, text in saved.items():
             (world.compose_dir / name).write_text(text, encoding="utf-8")
         _drop_edge_files(world)
         result = _deploy_locally(world)
         assert "edge: EDGE_TLS=acme, EDGE_PROXY=none" in result.stderr
-        note("back to the defaults: deployed with Caddy's own certificates again")
+        assert not world.compose("ps", "-a", "-q", "cloudflared").stdout.strip(), (
+            "deploy.sh left the connector of the tunnel mode running"
+        )
+        note("back to the defaults: deployed with Caddy's own certificates again, connector gone")
     finally:
         world.compose("rm", "-fs", "cloudflared", check=False)
         for name, text in saved.items():

@@ -232,10 +232,17 @@ edge_proxy() { local value; value=$(env_value EDGE_PROXY); printf '%s' "${value:
 
 # cloudflared runs only with EDGE_PROXY=cloudflare. The scripts start every service by name, which
 # a profile does not stop, so this is the one place that starts it. Behind the gates, like Caddy:
-# through the tunnel the site shows the gate's page.
+# through the tunnel the site shows the gate's page. Recreated every time: its token is a bind
+# mount, which `up` does not see changed. In any other mode a connector left from before is
+# removed: it would go on sending the tunnel's visitors to a Caddy that no longer believes it, so
+# every one of them would be the connector's address (and `restart` would bring it back).
 start_tunnel() {
-    [ "$(edge_proxy)" = cloudflare ] || return 0
-    compose up -d --no-deps cloudflared </dev/null \
+    if [ "$(edge_proxy)" != cloudflare ]; then
+        compose rm --stop --force cloudflared </dev/null \
+            || die "the tunnel's connector (cloudflared) of the mode before could not be removed: docker compose rm --stop --force cloudflared"
+        return 0
+    fi
+    compose up -d --no-deps --force-recreate cloudflared </dev/null \
         || die "the tunnel's connector (cloudflared) did not start: see docker compose logs cloudflared"
 }
 

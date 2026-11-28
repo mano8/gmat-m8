@@ -87,6 +87,8 @@ begin() {
     gates_on
     if ! service_running caddy; then
         start_caddy
+    else
+        start_tunnel  # down, or left from another mode: behind the gates like Caddy
     fi
     stop_writers
     compose stop backup

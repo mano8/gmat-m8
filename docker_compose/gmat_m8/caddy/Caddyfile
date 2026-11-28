@@ -57,6 +57,7 @@ import edge/proxy-{$EDGE_PROXY}.caddy
 				request>headers>Referer delete
 				request>headers>Hx-Current-Url delete
 				request>headers>Cf-Access-Jwt-Assertion delete
+				request>headers>Cf-Access-Authenticated-User-Email delete
 				resp_headers>Location delete
 			}
 		}
@@ -168,8 +169,9 @@ http://{$APP_DOMAIN:localhost}:{$HTTP_PORT:8080} {
 	# The only access log. Token-bearing paths and every query string are redacted on every host
 	# name, and the headers that can carry a full URL are dropped: Referer and HX-Current-URL, and
 	# the response's Location (Django's slash-appending 301 for a token link opened without its
-	# trailing slash points at the token URL). So is Cf-Access-Jwt-Assertion, Cloudflare Access's
-	# token for the person, which carries their email. Credential headers (Cookie, where Access's
+	# trailing slash points at the token URL). So are Cf-Access-Jwt-Assertion, Cloudflare Access's
+	# token for the person, which carries their email, and Cf-Access-Authenticated-User-Email, the
+	# same email in plain, which Access adds to every request it lets through. Credential headers (Cookie, where Access's
 	# own cookie sits, and Authorization) stay redacted by Caddy's default; never enable
 	# log_credentials.
 	log {
@@ -181,6 +183,7 @@ http://{$APP_DOMAIN:localhost}:{$HTTP_PORT:8080} {
 				request>headers>Referer delete
 				request>headers>Hx-Current-Url delete
 				request>headers>Cf-Access-Jwt-Assertion delete
+				request>headers>Cf-Access-Authenticated-User-Email delete
 				resp_headers>Location delete
 			}
 		}

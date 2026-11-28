@@ -63,6 +63,7 @@ MODES = {
 OCTET = {"tunnel": 2, "files": 3, "default": 4}
 VISITOR = "203.0.113.7"
 JWT = "eyJhbGciOiJSUzI1NiJ9.SENTINEL-ACCESS-TOKEN.c2lnbmF0dXJl"
+ACCESS_EMAIL = "sentinel-access-person@example.org"
 
 # Answers any method as web:8000 would, with what it received; big enough to be compressed, and
 # no-store as Django's signed-in and pre-auth pages are.
@@ -361,12 +362,19 @@ def test_without_the_tunnel_caddys_own_scheme_and_host_go_on(harness: Harness) -
     assert received["x-forwarded-host"] == ["localhost"]
 
 
-def test_access_s_token_reaches_web_and_never_caddys_log(harness: Harness) -> None:
-    request = through_the_tunnel(("CF-Connecting-IP", VISITOR), ("Cf-Access-Jwt-Assertion", JWT))
-    assert harness.send("connector", "tunnel", request).echoed()["cf-access-jwt-assertion"] == [JWT]
+def test_access_s_token_and_email_reach_web_and_never_caddys_log(harness: Harness) -> None:
+    request = through_the_tunnel(
+        ("CF-Connecting-IP", VISITOR),
+        ("Cf-Access-Jwt-Assertion", JWT),
+        ("Cf-Access-Authenticated-User-Email", ACCESS_EMAIL),
+    )
+    echoed = harness.send("connector", "tunnel", request).echoed()
+    assert echoed["cf-access-jwt-assertion"] == [JWT]
+    assert echoed["cf-access-authenticated-user-email"] == [ACCESS_EMAIL]
     log = harness.log("tunnel")
     assert access_log(log), "Caddy logged no request"
     assert "SENTINEL-ACCESS-TOKEN" not in log
+    assert ACCESS_EMAIL not in log
 
 
 def test_caddys_log_names_the_visitor_it_believed(harness: Harness) -> None:

@@ -288,13 +288,22 @@ def test_token_links_on_the_extra_host_stay_redacted(tunnel: Tunnel) -> None:
     assert sentinel not in tunnel.stack.logs("web")
 
 
-def test_access_s_token_stays_out_of_every_log(tunnel: Tunnel) -> None:
+def test_access_s_token_and_email_stay_out_of_every_log(tunnel: Tunnel) -> None:
     jwt = f"eyJhbGciOiJSUzI1NiJ9.SENTINEL{uuid.uuid4().hex}.c2ln"
-    answer = tunnel.send("connector", _page("/accounts/login/", ("Cf-Access-Jwt-Assertion", jwt)))
+    email = f"sentinel-{uuid.uuid4().hex}@example.org"
+    answer = tunnel.send(
+        "connector",
+        _page(
+            "/accounts/login/",
+            ("Cf-Access-Jwt-Assertion", jwt),
+            ("Cf-Access-Authenticated-User-Email", email),
+        ),
+    )
     assert answer.status == 200
     time.sleep(1)
-    assert jwt not in tunnel.log()
-    assert jwt not in tunnel.stack.logs("web")
+    for sentinel in (jwt, email):
+        assert sentinel not in tunnel.log()
+        assert sentinel not in tunnel.stack.logs("web")
 
 
 # --- what Cloudflare may do with a page ---------------------------------------------------------

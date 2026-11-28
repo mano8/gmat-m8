@@ -573,6 +573,8 @@ def _checkout(root: Path) -> Path:
 def world(tmp_path: Path) -> Iterator[World]:
     stack = _checkout(tmp_path / "checkout")
     (stack / "backups").mkdir(mode=0o700)
+    for edge in ("tls", "tunnel"):  # as init.sh leaves them (ADR-0034)
+        (stack / edge).mkdir(mode=0o755)
     (stack / ".env").write_text(ENV_FILE, encoding="utf-8")
     (stack / ".env").chmod(0o600)
     (stack / "app.env").write_text(APP_ENV_FILE, encoding="utf-8")

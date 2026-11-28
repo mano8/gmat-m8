@@ -177,7 +177,13 @@ check_caddy_files() {
 # stops here, with the site open, not at step 4 behind the gates. Then the secret each mode needs:
 # the containers' uid's and 0400, as the daemon's containers see it.
 check_edge() {
-    local found line
+    local found line dir
+    # Bind mounts Docker does not create (create_host_path: false): tls/ in every mode, since Caddy
+    # mounts it in each, and tunnel/ for the connector. A release before v0.4.0 had neither.
+    for dir in tls tunnel; do
+        [ "$dir" = tls ] || [ "$(edge_proxy)" = cloudflare ] || continue
+        [ -d "$dir" ] && [ ! -L "$dir" ] || die "$dir/ is missing or not a directory: run bash init.sh"
+    done
     found=$(python3 ops/checks.py edge --env .env --app-env app.env 2>&1) || die "$found"
     while IFS= read -r line; do say "$line"; done <<<"$found"
     [ "$(edge_tls)" != files ] || require_edge_secret tls/key.pem

@@ -216,6 +216,7 @@ class TestTheModesInCaddy:
 
     def test_both_logs_drop_access_token_of_cloudflare(self) -> None:
         assert CADDYFILE.count("request>headers>Cf-Access-Jwt-Assertion delete") == 2
+        assert CADDYFILE.count("request>headers>Cf-Access-Authenticated-User-Email delete") == 2
         assert CADDYFILE.count("format filter {") == 2
 
     def test_the_extra_host_is_one_more_address_of_the_site(self) -> None:

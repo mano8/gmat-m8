@@ -33,17 +33,22 @@ A file named ``-`` is read from stdin: the scripts pipe a backup manifest from t
 alone reads backups/ (ADR-0033), so this never opens a file there.
 """
 
-import _ssl
 import argparse
 import ipaddress
 import json
+import os
 import re
-import ssl
 import sys
 import time
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
+
+try:  # only `edge` with a certificate needs them: every other command runs without ssl
+    import _ssl
+    import ssl
+except ImportError:  # pragma: no cover - Debian's python3 always has it
+    _ssl = ssl = None  # type: ignore[assignment]
 
 VERSION = re.compile(r"^\d+\.\d+\.\d+(-[0-9A-Za-z][0-9A-Za-z.-]*)?$")
 DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
@@ -88,6 +93,20 @@ EDGE_DEFAULTS = {
     "EDGE_TUNNEL_ADDRESS": "172.30.90.250",
 }
 TUNNEL_PROFILE = "tunnel"
+# What compose gives ADMIN_ALLOWED_CIDRS when .env has no such line (docker-compose.yml; the
+# production overlay gives an empty list): the wider reading is the one checked.
+ADMIN_CIDRS_DEFAULT = "0.0.0.0/0 ::/0"
+# The keys the edge check reads from .env. Compose prefers the shell's value of each to .env's, and
+# reads an ``export KEY=value`` line that ``env_value`` does not: either way the check and Caddy
+# would read two different values.
+EDGE_KEYS = (
+    *EDGE_DEFAULTS,
+    "EDGE_EXTRA_HOST",
+    "COMPOSE_PROFILES",
+    "DJANGO_ADMIN_ENABLED",
+    "ADMIN_ALLOWED_CIDRS",
+)
+EXPORTED = re.compile(r"^\s*export\s+([A-Za-z_][A-Za-z0-9_]*)\s*=")
 # The tunnel network's subnet: wide enough for its dynamic range, narrow like every other one.
 TUNNEL_PREFIXES = (16, 28)
 # Caddy and a one-off of it at once, with room to spare: Docker gives each a new address.
@@ -98,7 +117,7 @@ HOST_LABEL = re.compile(r"^(?!-)[A-Za-z0-9-]{1,63}(?<!-)$")
 SAN_KINDS = ("DNS", "IP Address")
 # How the ssl module decodes a peer's certificate, from a file: CPython's own tests use it, and the
 # standard library has no public way to read a certificate's names without a handshake.
-DECODE_CERTIFICATE = getattr(_ssl, "_test_decode_cert", None)
+DECODE_CERTIFICATE = getattr(_ssl, "_test_decode_cert", None) if _ssl else None
 
 
 class Refused(Exception):
@@ -422,7 +441,7 @@ def check_tunnel_mode(env: dict[str, str], tls: str, proxy: str) -> None:
     """The connector's profile with the mode and only with it: without the mode Caddy would see
     every visitor of the tunnel as one address. ACME cannot reach Caddy through the tunnel."""
     profiles = {name.strip() for name in env.get("COMPOSE_PROFILES", "").split(",")}
-    if (TUNNEL_PROFILE in profiles) != (proxy == "cloudflare"):
+    if (TUNNEL_PROFILE in profiles or "*" in profiles) != (proxy == "cloudflare"):
         raise Refused(
             f"COMPOSE_PROFILES holds {TUNNEL_PROFILE!r} if and only if EDGE_PROXY=cloudflare"
         )
@@ -459,7 +478,7 @@ def check_admin_reach(env: dict[str, str], subnet: ipaddress.IPv4Network, proxy:
     (``remote_ip``) would then let in, whoever the visitor is."""
     if proxy != "cloudflare" or not admin_enabled(env.get("DJANGO_ADMIN_ENABLED", "")):
         return
-    for entry in env.get("ADMIN_ALLOWED_CIDRS", "").split():
+    for entry in env.get("ADMIN_ALLOWED_CIDRS", ADMIN_CIDRS_DEFAULT).split():
         try:
             network = ipaddress.ip_network(entry, strict=False)
         except ValueError:
@@ -626,7 +645,23 @@ def _published_ports(args: argparse.Namespace) -> str:
     return check_published_ports(_load(args.config), args.floor)
 
 
+def check_one_reading(env_file: Path, environ: dict[str, str]) -> None:
+    """Compose and this check read each edge key from the same line of .env, and only there."""
+    shell = sorted(key for key in EDGE_KEYS if key in environ)
+    if shell:
+        raise Refused(
+            f"{', '.join(shell)} set in this shell, which compose would prefer to .env: unset it"
+        )
+    for line in env_file.read_text(encoding="utf-8").splitlines():
+        exported = EXPORTED.match(line)
+        if exported:
+            raise Refused(
+                f".env: write {exported[1]}=… without `export`, which the scripts do not read"
+            )
+
+
 def _edge(args: argparse.Namespace) -> str:
+    check_one_reading(Path(args.env), dict(os.environ))
     env = read_env(Path(args.env))
     lines = check_edge(env, read_env(Path(args.app_env)), Path(args.env).parent, time.time())
     return "\n".join(lines)

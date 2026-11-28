@@ -225,9 +225,16 @@ class TestTheTunnelMode:
     def test_the_profile_with_others(self, pilot: Path) -> None:
         assert edge(pilot, {**PILOT, "COMPOSE_PROFILES": "uploads, tunnel"})
 
-    def test_the_profile_alone_would_make_every_visitor_one(self, tmp_path: Path) -> None:
+    @pytest.mark.parametrize("profiles", ["tunnel", "*", "uploads,*"])
+    def test_the_profile_alone_would_make_every_visitor_one(
+        self, tmp_path: Path, profiles: str
+    ) -> None:
+        """``*`` is every profile to compose, the connector's included."""
         with pytest.raises(checks.Refused, match=r"^COMPOSE_PROFILES holds 'tunnel'"):
-            edge(tmp_path, {"COMPOSE_PROFILES": "tunnel"}, LOCAL_APP)
+            edge(tmp_path, {"COMPOSE_PROFILES": profiles}, LOCAL_APP)
+
+    def test_every_profile_counts_as_the_connector_s(self, pilot: Path) -> None:
+        assert edge(pilot, {**PILOT, "COMPOSE_PROFILES": "*"})
 
     def test_needs_a_certificate_from_files(self, pilot: Path) -> None:
         with pytest.raises(checks.Refused, match=r"needs EDGE_TLS=files"):
@@ -272,6 +279,13 @@ class TestTheTunnelMode:
             edge(pilot, env)
         assert edge(pilot, {**env, "DJANGO_ADMIN_ENABLED": "false"})
         assert edge(pilot, {**env, "ADMIN_ALLOWED_CIDRS": "203.0.113.0/24"})
+
+    def test_an_admin_allowlist_left_out_is_compose_s_open_default(self, pilot: Path) -> None:
+        """Without the line, docker-compose.yml gives Caddy ``0.0.0.0/0 ::/0``."""
+        env = {**PILOT, "DJANGO_ADMIN_ENABLED": "true"}
+        with pytest.raises(checks.Refused, match=r"0.0.0.0/0 holds the tunnel's connector"):
+            edge(pilot, env)
+        assert edge(pilot, {**env, "ADMIN_ALLOWED_CIDRS": ""})
 
 
 class TestTheCertificateFromFiles:
@@ -393,6 +407,32 @@ class TestTheCommand:
         code = run("edge", "--env", str(pilot / ".env"), "--app-env", str(pilot / "app.env"))
         assert code == 2
         assert capsys.readouterr().err.startswith("EDGE_TUNNEL_ADDRESS: '0.0.0.0/0'")
+
+    @pytest.mark.parametrize("key", ["EDGE_PROXY", "COMPOSE_PROFILES", "ADMIN_ALLOWED_CIDRS"])
+    def test_a_key_set_in_the_shell_is_refused(
+        self,
+        pilot: Path,
+        capsys: pytest.CaptureFixture[str],
+        monkeypatch: pytest.MonkeyPatch,
+        key: str,
+    ) -> None:
+        """Compose prefers the shell's value to .env's: the check would read another one."""
+        self._files(pilot, PILOT, PILOT_APP)
+        monkeypatch.setenv(key, "")
+        code = run("edge", "--env", str(pilot / ".env"), "--app-env", str(pilot / "app.env"))
+        assert code == 2
+        assert capsys.readouterr().err.startswith(f"{key} set in this shell")
+
+    def test_an_exported_key_is_refused(
+        self, pilot: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Compose reads ``export KEY=value``; ``env_value`` and ``read_env`` do not."""
+        self._files(pilot, {**PILOT, "EDGE_PROXY": "none"}, PILOT_APP)
+        with (pilot / ".env").open("a", encoding="utf-8") as env:
+            env.write("  export EDGE_PROXY=cloudflare\n")
+        code = run("edge", "--env", str(pilot / ".env"), "--app-env", str(pilot / "app.env"))
+        assert code == 2
+        assert capsys.readouterr().err.startswith(".env: write EDGE_PROXY=… without `export`")
 
     def test_the_last_line_of_a_key_counts_and_quotes_are_not_removed(self, tmp_path: Path) -> None:
         path = tmp_path / ".env"
