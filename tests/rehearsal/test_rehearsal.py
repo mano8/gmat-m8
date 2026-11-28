@@ -5,6 +5,8 @@ one before. The result is recorded in docs/deploy-rehearsal.md and the phase PR.
 import hashlib
 import json
 import re
+import socket
+import ssl
 import subprocess
 import time
 from collections.abc import Iterator
@@ -15,6 +17,7 @@ import pytest
 
 from tests.e2e.mailbox import Mailbox
 from tests.e2e.totp import Authenticator
+from tests.edge_certificates import write_edge_files
 from tests.rehearsal.conftest import (
     ADMIN_EMAIL,
     ADMIN_PORT,
@@ -244,8 +247,127 @@ def test_caddy_volumes_left_to_root_are_converted_keeping_their_certificates(
     note("deploy over root-owned Caddy volumes: converted, same CA root and certificate, uid 1000")
 
 
-def _set_env(world: World, key: str, value: str) -> None:
-    path = world.compose_dir / ".env"
+# --- the edge modes (M13.4, ADR-0034) ------------------------------------------------------------
+
+TUNNEL_HOST = "tunnel.rehearsal.test"
+
+
+def served_certificate(world: World) -> str:
+    """The certificate Caddy gives a client that names no host, as a browser on an address."""
+    context = ssl.create_default_context()
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    with (
+        socket.create_connection(("127.0.0.1", world.stack.port), timeout=15) as connection,
+        context.wrap_socket(connection, server_hostname=None) as tls,
+    ):
+        der = tls.getpeercert(binary_form=True)
+    assert der, "no certificate"
+    return hashlib.sha256(der).hexdigest()
+
+
+def file_certificate(world: World) -> str:
+    pem = (world.compose_dir / "tls" / "cert.pem").read_text(encoding="utf-8")
+    return hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem)).hexdigest()
+
+
+def connector(world: World) -> dict[str, Any]:
+    container = world.compose("ps", "-a", "-q", "cloudflared").stdout.strip()
+    assert container, "deploy.sh did not create the tunnel's connector"
+    inspected: dict[str, Any] = json.loads(docker("inspect", container))[0]
+    return inspected
+
+
+def _edge_files(world: World) -> None:
+    write_edge_files(world.compose_dir, ["localhost", TUNNEL_HOST])
+    token = world.compose_dir / "tunnel" / "token"
+    token.write_text("not-a-tunnel-token\n", encoding="utf-8")
+    token.chmod(0o400)
+
+
+def _drop_edge_files(world: World) -> None:
+    for name in ("tls/cert.pem", "tls/key.pem", "tunnel/ca.pem", "tunnel/token"):
+        (world.compose_dir / name).unlink(missing_ok=True)
+
+
+def _check_connector(world: World, address: str) -> None:
+    """Created by deploy.sh as the compose file says; its token is no token, so it stopped at
+    once without reaching Cloudflare (the overlay keeps it from restarting)."""
+    inspected = connector(world)
+    project = world.env["COMPOSE_PROJECT_NAME"]
+    networks = inspected["NetworkSettings"]["Networks"]
+    assert set(networks) == {f"{project}_tunnel", f"{project}_tunnel_egress"}
+    assert networks[f"{project}_tunnel"]["IPAMConfig"]["IPv4Address"] == address
+    assert inspected["Config"]["User"] == "1000:1000"
+    assert inspected["HostConfig"]["ReadonlyRootfs"] is True
+    assert inspected["HostConfig"]["CapDrop"] == ["ALL"]
+    assert not inspected["HostConfig"]["CapAdd"]
+    environment = inspected["Config"]["Env"]
+    assert "TUNNEL_TOKEN_FILE=/etc/gmat/tunnel/token" in environment
+    assert not [line for line in environment if line.startswith("TUNNEL_TOKEN=")]
+    assert "Registered tunnel connection" not in world.stack.logs("cloudflared")
+
+
+# Without the offsite copy: these deploys are about the edge, and the forged-snapshot checks below
+# count the snapshots of the day (at most 12).
+LOCAL_DUMPS_ONLY = {"DEPLOY_ALLOW_NO_OFFSITE": "1"}
+
+
+def _deploy_locally(world: World) -> subprocess.CompletedProcess[str]:
+    _set_env(world, "RESTIC_REPOSITORY", "")
+    result = world.deploy(V2, env=LOCAL_DUMPS_ONLY)
+    assert world.gates() == (False, False)
+    assert public(world) == 200
+    return result
+
+
+def test_a_deploy_in_each_edge_mode_and_back(world: World) -> None:
+    """deploy.sh with a certificate from files, then with the tunnel too, then with neither: the
+    site answers each time, with the file's certificate while files mode is on, and the connector
+    appears only with the tunnel, at its address. Trust itself: tests/live (test_edge_*)."""
+    saved = {name: (world.compose_dir / name).read_text(encoding="utf-8") for name in (".env",
+             "app.env")}  # fmt: skip
+    address = world.env_value("EDGE_TUNNEL_ADDRESS")
+    _edge_files(world)
+    try:
+        _set_env(world, "EDGE_TLS", "files")
+        world.script("init.sh")
+        result = _deploy_locally(world)
+        assert served_certificate(world) == file_certificate(world)
+        assert "tls/cert.pem names localhost" in result.stderr
+        assert not world.compose("ps", "-a", "-q", "cloudflared").stdout.strip()
+        note(
+            f"EDGE_TLS=files: deployed, the file's certificate served, gate {window(result.stderr)}"
+        )
+
+        for key, value in (("EDGE_PROXY", "cloudflare"), ("EDGE_EXTRA_HOST", TUNNEL_HOST),
+                           ("COMPOSE_PROFILES", "tunnel")):  # fmt: skip
+            _set_env(world, key, value)
+        _set_env(world, "DJANGO_ALLOWED_HOSTS", f"localhost,{TUNNEL_HOST}", "app.env")
+        world.script("init.sh")
+        result = _deploy_locally(world)
+        assert f"Caddy believes CF-Connecting-IP from {address} alone" in result.stderr
+        _check_connector(world, address)
+        note(
+            f"EDGE_PROXY=cloudflare: deployed, connector at {address}, gate {window(result.stderr)}"
+        )
+
+        world.compose("rm", "-fs", "cloudflared")
+        for name, text in saved.items():
+            (world.compose_dir / name).write_text(text, encoding="utf-8")
+        _drop_edge_files(world)
+        result = _deploy_locally(world)
+        assert "edge: EDGE_TLS=acme, EDGE_PROXY=none" in result.stderr
+        note("back to the defaults: deployed with Caddy's own certificates again")
+    finally:
+        world.compose("rm", "-fs", "cloudflared", check=False)
+        for name, text in saved.items():
+            (world.compose_dir / name).write_text(text, encoding="utf-8")
+        _drop_edge_files(world)
+
+
+def _set_env(world: World, key: str, value: str, file: str = ".env") -> None:
+    path = world.compose_dir / file
     lines = path.read_text(encoding="utf-8").splitlines()
     kept = [line for line in lines if not line.startswith(f"{key}=")]
     path.write_text("\n".join([*kept, f"{key}={value}"]) + "\n", encoding="utf-8")

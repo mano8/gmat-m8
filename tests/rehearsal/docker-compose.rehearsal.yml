@@ -44,3 +44,8 @@ services:
     volumes:
       - ${REHEARSAL_OFFSITE:?}:/data
     networks: [egress]
+
+  # The tunnel's connector, with a token that is no token (M13.4): it stops at once without reaching
+  # Cloudflare and stays down, and the rehearsal reads how deploy.sh created it.
+  cloudflared:
+    restart: "no"
