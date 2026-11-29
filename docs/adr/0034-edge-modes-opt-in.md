@@ -1,6 +1,6 @@
 # ADR-0034: Edge modes are opt-in: a certificate from files, an extra host, a Cloudflare tunnel in the stack
 
-- **Status:** Proposed in M13.1. The maintainer decided on 2026-11-28 where the tunnel's connector runs (point 3, Q76), that Cloudflare terminating TLS is exception X16 (point 8, Q77) and that the token links stay behind Access (point 9). M13.3 implemented it and corrected it where measuring did (points 1, 3, 4 and 7, *Amended in M13.3*). The record is accepted at the review of the M13 pull request
+- **Status:** Accepted on 2026-11-29 by the maintainer, at the review of the M13 pull request (#86), with exception X16 accepted. Proposed in M13.1. The maintainer decided on 2026-11-28 where the tunnel's connector runs (point 3, Q76), that Cloudflare terminating TLS is exception X16 (point 8, Q77) and that the token links stay behind Access (point 9). M13.3 implemented it and corrected it where measuring did (points 1, 3, 4 and 7, *Amended in M13.3*). M13.5's R3 review amended points 1 and 7.
 - **Date:** 2026-11-28
 - **Governs:** `docker_compose/gmat_m8/caddy/Caddyfile`, `docker_compose/gmat_m8/caddy/edge/`, `docker_compose/gmat_m8/docker-compose.yml`, `docker_compose/gmat_m8/docker-compose.production.yml`, `docker_compose/gmat_m8/docker-compose.restore-drill.yml`, `docker_compose/gmat_m8/ops/checks.py`, `docker_compose/gmat_m8/.env.example`, `apps/core/http.py`
 
