@@ -49,7 +49,7 @@ A person can hold several roles, each limited to its own branch or projects. Gro
 - **Administration in the app.** Companies, joint ventures, branches, warehouses, units of measure and people are set up and changed on screens of their own, and a change that decides who can see what first shows who it affects. There is no need for the Django admin, which is off by default and read-only when you turn it on.
 - **Your existing data.** Import the catalog, suppliers and projects from CSV or Excel files, using the [templates](docs/import-templates/README.md). A file with any error writes nothing.
 - **Security by default.** Access is checked on every page and every write. Uploaded files are scanned for malware before anything else happens to them, and images are decoded in an isolated container. Read more in [docs/security.md](docs/security.md).
-- **Runs on one server.** Docker Compose on a single VPS, with signed images, deploys that can roll back, encrypted offsite backups and step-by-step [runbooks](docs/runbooks/README.md). A server with no public address can be reached through a Cloudflare tunnel or on the local network, with a certificate you provide ([how](docs/runbooks/edge.md)).
+- **Runs on one server.** Docker Compose on a single VPS under Docker's rootless daemon, so no container process is root on the host, with signed images, deploys that can roll back, encrypted offsite backups and step-by-step [runbooks](docs/runbooks/README.md). A server with no public address can be reached through a Cloudflare tunnel or on the local network, with a certificate you provide ([how](docs/runbooks/edge.md)).
 
 ## Try it locally
 
