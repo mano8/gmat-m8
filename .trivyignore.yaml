@@ -420,23 +420,42 @@ vulnerabilities:
     statement: >-
       OpenSSL 3.5.9 (libssl3t64, openssl, openssl-provider-legacy) in the Debian 13 base image of
       the application image has no fixed version yet (Debian tracker status 'affected', found by
-      the scan of PR #78 on 2026-11-22; accepted by the maintainer in that PR). A denial of service
-      through a memory leak in QUIC stream handling. Nothing in the image speaks QUIC: Python's ssl
-      module and libpq use OpenSSL for TLS over TCP only (SMTP from the worker, the database),
-      Gunicorn serves plain HTTP behind Caddy, and HTTP/3 at the edge is Caddy's own Go stack, not
-      OpenSSL. Compensating control: the unreachable code path, the container's memory limit and
-      restart policy, plus the entry's expiry, which forces a re-review; drop it when Debian ships
-      a fix. Owner: maintainer (mano8).
+      the scan of PR #78 on 2026-11-22; accepted by the maintainer in that PR). A denial of
+      service through a memory leak in QUIC stream handling. Nothing in the image speaks QUIC:
+      Python's ssl module and libpq use OpenSSL for TLS over TCP only (SMTP from the worker, the
+      database), Gunicorn serves plain HTTP behind Caddy, and HTTP/3 at the edge is Caddy's own Go
+      stack, not OpenSSL. The same libssl3t64 sits in the Debian 13 base of the cloudflared image
+      (2026.11.2, M13.3), whose cloudflared is a statically linked Go binary that never loads it:
+      its QUIC is quic-go. Compensating control: the unreachable code path, the container's memory
+      limit and restart policy, plus the entry's expiry, which forces a re-review; drop it when
+      Debian ships a fix. Owner: maintainer (mano8).
     expired_at: 2027-02-19
   - id: CVE-2026-107494
     statement: >-
       OpenSSL 3.5.9 (libssl3t64, openssl, openssl-provider-legacy) in the Debian 13 base image of
       the application image has no fixed version yet (Debian tracker status 'affected', found by
-      the scan of PR #78 on 2026-11-23; accepted by the maintainer in that PR). A denial of service
-      through unbounded QUIC frame queueing. Nothing in the image speaks QUIC: Python's ssl module
-      and libpq use OpenSSL for TLS over TCP only (SMTP from the worker, the database), Gunicorn
-      serves plain HTTP behind Caddy, and HTTP/3 at the edge is Caddy's own Go stack, not OpenSSL.
-      Compensating control: the unreachable code path, the container's memory limit and restart
-      policy, plus the entry's expiry, which forces a re-review; drop it when Debian ships a fix.
-      Owner: maintainer (mano8).
+      the scan of PR #78 on 2026-11-23; accepted by the maintainer in that PR). A denial of
+      service through unbounded QUIC frame queueing. Nothing in the image speaks QUIC: Python's
+      ssl module and libpq use OpenSSL for TLS over TCP only (SMTP from the worker, the database),
+      Gunicorn serves plain HTTP behind Caddy, and HTTP/3 at the edge is Caddy's own Go stack, not
+      OpenSSL. The same libssl3t64 sits in the Debian 13 base of the cloudflared image (2026.11.2,
+      M13.3), whose cloudflared is a statically linked Go binary that never loads it: its QUIC is
+      quic-go. Compensating control: the unreachable code path, the container's memory limit and
+      restart policy, plus the entry's expiry, which forces a re-review; drop it when Debian ships
+      a fix. Owner: maintainer (mano8).
     expired_at: 2027-02-19
+  # Added in M13.3 (2026-11-28) for the optional cloudflared image (ADR-0034), pinned at its newest
+  # release, 2026.11.2, which cleared 2026.11.0's zlib and x/net findings; accepted by the
+  # maintainer in chat on 2026-11-28 (M13.3).
+  - id: CVE-2026-124851
+    statement: >-
+      zstd (libzstd1 1.5.7+dfsg-1) in the Debian 13 base of the cloudflared image 2026.11.2. Debian
+      fixed it in 1.5.7+dfsg-1+deb13u1, which no published cloudflared image ships yet (checked on
+      2026-11-28). An information disclosure through an uninitialised buffer. cloudflared is a
+      statically linked Go binary (readelf: no NEEDED entry) and never loads the library; the
+      container runs only that binary, as uid 1000 with every capability dropped, no-new-privileges,
+      a read-only root filesystem, and no network but Caddy's tunnel and its own way to Cloudflare.
+      It runs only with EDGE_PROXY=cloudflare. Compensating control: the unreachable library, those
+      limits, plus the entry's expiry; the fix is to take the first cloudflared image that has the
+      Debian update. Owner: maintainer (mano8).
+    expired_at: 2027-02-26

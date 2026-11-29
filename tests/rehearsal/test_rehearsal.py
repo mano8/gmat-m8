@@ -5,6 +5,8 @@ one before. The result is recorded in docs/deploy-rehearsal.md and the phase PR.
 import hashlib
 import json
 import re
+import socket
+import ssl
 import subprocess
 import time
 from collections.abc import Iterator
@@ -15,6 +17,7 @@ import pytest
 
 from tests.e2e.mailbox import Mailbox
 from tests.e2e.totp import Authenticator
+from tests.edge_certificates import write_edge_files
 from tests.rehearsal.conftest import (
     ADMIN_EMAIL,
     ADMIN_PORT,
@@ -28,6 +31,7 @@ from tests.rehearsal.conftest import (
     docker,
     identity_of,
     make_world,
+    network_keys,
 )
 
 pytestmark = pytest.mark.rehearsal
@@ -150,8 +154,222 @@ def test_v_n_to_v_n_plus_one(world: World) -> None:
     note(f"{V1} -> {V2}: dump {row[4]}, gate window {window(result.stderr)}")
 
 
-def _set_env(world: World, key: str, value: str) -> None:
-    path = world.compose_dir / ".env"
+# --- Caddy as uid 1000 (M13.2, ADR-0034 point 10) ----------------------------------------------
+
+# Caddy as every release before v0.4.0 defined it: root, with only NET_BIND_SERVICE.
+OLD_CADDY = """services:
+  caddy:
+    user: "0:0"
+    cap_add: [NET_BIND_SERVICE]
+    depends_on: !override
+      web:
+        condition: service_started
+"""
+CADDY_FILES = (
+    "sha256sum /data/caddy/pki/authorities/local/root.crt"
+    " /data/caddy/certificates/local/localhost/localhost.crt"
+    " && echo owners $(find /data /config ! -user 1000 | wc -l)"
+)
+
+
+def caddy_files(world: World) -> str:
+    """The internal CA's root, the site's certificate, and how many entries uid 1000 does not
+    own, read by the one-shot (the one container that may read them all)."""
+    return world.compose(
+        "run", "--rm", "--no-deps", "-T", "caddy-perms", "sh", "-c", CADDY_FILES
+    ).stdout.strip()
+
+
+def old_caddy(world: World, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+    path = world.compose_dir / "docker-compose.old-caddy.yml"
+    path.write_text(OLD_CADDY, encoding="utf-8")
+    command = ["docker", "compose"]
+    for name in (*world.stack.compose_files, path.name):
+        command += ["-f", name]
+    return subprocess.run(  # noqa: S603 (fixed docker invocation, test input only)
+        [*command, *args],
+        cwd=world.compose_dir,
+        env=world.env,
+        capture_output=True,
+        text=True,
+        timeout=300,
+        check=check,
+    )
+
+
+def wait_for(probe: Any, seconds: int = 60) -> bool:
+    """Whether ``probe`` answers true within ``seconds``; a Caddy still starting resets the
+    handshake, which counts as not yet."""
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        try:
+            if probe():
+                return True
+        except OSError:
+            pass
+        time.sleep(2)
+    return False
+
+
+def test_caddy_volumes_left_to_root_are_converted_keeping_their_certificates(
+    world: World,
+) -> None:
+    """The volumes uid 1000 wrote stop a pre-v0.4.0 Caddy (measured in M13.1); given back to root
+    as deploy-rollback.md says, it starts on them; the next deploy converts them again, with the
+    same internal CA and certificate, and Caddy runs as uid 1000 with no capability."""
+    before = caddy_files(world)
+    assert before.endswith("owners 0"), before
+    world.compose("stop", "caddy")
+    old_caddy(world, "up", "-d", "--no-deps", "caddy")
+    assert wait_for(lambda: "permission denied" in world.stack.logs("caddy")), "it started"
+    old_caddy(world, "stop", "caddy")
+    # deploy-rollback.md, "A release before v0.4.0": from the current checkout, then the old one.
+    world.compose(
+        "run", "--rm", "--no-deps", "-T", "caddy-perms", "chown", "-R", "0:0", "/data", "/config"
+    )
+    old_caddy(world, "up", "-d", "--no-deps", "--force-recreate", "caddy")
+    assert wait_for(lambda: public(world) == 200), world.stack.logs("caddy")[-3000:]
+    root_owned = caddy_files(world)
+    assert root_owned.rsplit(" ", 1)[0] == before.rsplit(" ", 1)[0], "the same CA and certificate"
+    assert not root_owned.endswith("owners 0"), root_owned
+    note(
+        "a pre-v0.4.0 Caddy refuses uid 1000's volumes; given back to root, it serves "
+        f"{public(world)} with the same CA"
+    )
+
+    world.deploy(V2)
+    assert world.gates() == (False, False)
+    assert public(world) == 200
+    assert caddy_files(world) == before, "converted, with no new CA and no new certificate"
+    identity = world.compose("exec", "-T", "caddy", "sh", "-c", "id -u; grep CapEff /proc/1/status")
+    uid, capabilities = identity.stdout.split("\n", 1)
+    assert (uid, capabilities.split()[1].strip("0")) == ("1000", "")
+    note("deploy over root-owned Caddy volumes: converted, same CA root and certificate, uid 1000")
+
+
+# --- the edge modes (M13.4, ADR-0034) ------------------------------------------------------------
+
+TUNNEL_HOST = "tunnel.rehearsal.test"
+
+
+def served_certificate(world: World) -> str:
+    """The certificate Caddy gives a client that names no host, as a browser on an address."""
+    context = ssl.create_default_context()
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    with (
+        socket.create_connection(("127.0.0.1", world.stack.port), timeout=15) as connection,
+        context.wrap_socket(connection, server_hostname=None) as tls,
+    ):
+        der = tls.getpeercert(binary_form=True)
+    assert der, "no certificate"
+    return hashlib.sha256(der).hexdigest()
+
+
+def file_certificate(world: World) -> str:
+    pem = (world.compose_dir / "tls" / "cert.pem").read_text(encoding="utf-8")
+    return hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem)).hexdigest()
+
+
+def connector(world: World) -> dict[str, Any]:
+    container = world.compose("ps", "-a", "-q", "cloudflared").stdout.strip()
+    assert container, "deploy.sh did not create the tunnel's connector"
+    inspected: dict[str, Any] = json.loads(docker("inspect", container))[0]
+    return inspected
+
+
+def _edge_files(world: World) -> None:
+    write_edge_files(world.compose_dir, ["localhost", TUNNEL_HOST])
+    token = world.compose_dir / "tunnel" / "token"
+    token.write_text("not-a-tunnel-token\n", encoding="utf-8")
+    token.chmod(0o400)
+
+
+def _drop_edge_files(world: World) -> None:
+    for name in ("tls/cert.pem", "tls/key.pem", "tunnel/ca.pem", "tunnel/token"):
+        (world.compose_dir / name).unlink(missing_ok=True)
+
+
+def _check_connector(world: World, address: str) -> None:
+    """Created by deploy.sh as the compose file says; its token is no token, so it stopped at
+    once without reaching Cloudflare (the overlay keeps it from restarting)."""
+    inspected = connector(world)
+    project = world.env["COMPOSE_PROJECT_NAME"]
+    networks = inspected["NetworkSettings"]["Networks"]
+    assert set(networks) == {f"{project}_tunnel", f"{project}_tunnel_egress"}
+    assert networks[f"{project}_tunnel"]["IPAMConfig"]["IPv4Address"] == address
+    assert inspected["Config"]["User"] == "1000:1000"
+    assert inspected["HostConfig"]["ReadonlyRootfs"] is True
+    assert inspected["HostConfig"]["CapDrop"] == ["ALL"]
+    assert not inspected["HostConfig"]["CapAdd"]
+    environment = inspected["Config"]["Env"]
+    assert "TUNNEL_TOKEN_FILE=/etc/gmat/tunnel/token" in environment
+    assert not [line for line in environment if line.startswith("TUNNEL_TOKEN=")]
+    assert "Registered tunnel connection" not in world.stack.logs("cloudflared")
+
+
+# Without the offsite copy: these deploys are about the edge, and the forged-snapshot checks below
+# count the snapshots of the day (at most 12).
+LOCAL_DUMPS_ONLY = {"DEPLOY_ALLOW_NO_OFFSITE": "1"}
+
+
+def _deploy_locally(world: World) -> subprocess.CompletedProcess[str]:
+    _set_env(world, "RESTIC_REPOSITORY", "")
+    result = world.deploy(V2, env=LOCAL_DUMPS_ONLY)
+    assert world.gates() == (False, False)
+    assert public(world) == 200
+    return result
+
+
+def test_a_deploy_in_each_edge_mode_and_back(world: World) -> None:
+    """deploy.sh with a certificate from files, then with the tunnel too, then with neither: the
+    site answers each time, with the file's certificate while files mode is on, and the connector
+    appears only with the tunnel, at its address. Trust itself: tests/live (test_edge_*)."""
+    saved = {name: (world.compose_dir / name).read_text(encoding="utf-8") for name in (".env",
+             "app.env")}  # fmt: skip
+    address = world.env_value("EDGE_TUNNEL_ADDRESS")
+    _edge_files(world)
+    try:
+        _set_env(world, "EDGE_TLS", "files")
+        world.script("init.sh")
+        result = _deploy_locally(world)
+        assert served_certificate(world) == file_certificate(world)
+        assert "tls/cert.pem names localhost" in result.stderr
+        assert not world.compose("ps", "-a", "-q", "cloudflared").stdout.strip()
+        note(
+            f"EDGE_TLS=files: deployed, the file's certificate served, gate {window(result.stderr)}"
+        )
+
+        for key, value in (("EDGE_PROXY", "cloudflare"), ("EDGE_EXTRA_HOST", TUNNEL_HOST),
+                           ("COMPOSE_PROFILES", "tunnel")):  # fmt: skip
+            _set_env(world, key, value)
+        _set_env(world, "DJANGO_ALLOWED_HOSTS", f"localhost,{TUNNEL_HOST}", "app.env")
+        world.script("init.sh")
+        result = _deploy_locally(world)
+        assert f"Caddy believes CF-Connecting-IP from {address} alone" in result.stderr
+        _check_connector(world, address)
+        note(
+            f"EDGE_PROXY=cloudflare: deployed, connector at {address}, gate {window(result.stderr)}"
+        )
+
+        for name, text in saved.items():
+            (world.compose_dir / name).write_text(text, encoding="utf-8")
+        _drop_edge_files(world)
+        result = _deploy_locally(world)
+        assert "edge: EDGE_TLS=acme, EDGE_PROXY=none" in result.stderr
+        assert not world.compose("ps", "-a", "-q", "cloudflared").stdout.strip(), (
+            "deploy.sh left the connector of the tunnel mode running"
+        )
+        note("back to the defaults: deployed with Caddy's own certificates again, connector gone")
+    finally:
+        world.compose("rm", "-fs", "cloudflared", check=False)
+        for name, text in saved.items():
+            (world.compose_dir / name).write_text(text, encoding="utf-8")
+        _drop_edge_files(world)
+
+
+def _set_env(world: World, key: str, value: str, file: str = ".env") -> None:
+    path = world.compose_dir / file
     lines = path.read_text(encoding="utf-8").splitlines()
     kept = [line for line in lines if not line.startswith(f"{key}=")]
     path.write_text("\n".join([*kept, f"{key}={value}"]) + "\n", encoding="utf-8")
@@ -937,10 +1155,10 @@ def drill_world(base: dict[str, Any], name: str, subnet: str, source: World) -> 
         )
     # The same database roles as the backup's installation (offline copies of the env files).
     text = (source.compose_dir / ".env").read_text(encoding="utf-8")
-    lines = [line for line in text.splitlines() if not line.startswith("EDGE_SUBNET=")]
-    (drill.compose_dir / ".env").write_text(
-        "\n".join([*lines, f"EDGE_SUBNET={subnet}"]) + "\n", encoding="utf-8"
-    )
+    networks = network_keys(subnet)
+    lines = [line for line in text.splitlines() if line.split("=", 1)[0] not in networks]
+    own = [f"{key}={value}" for key, value in networks.items()]
+    (drill.compose_dir / ".env").write_text("\n".join([*lines, *own]) + "\n", encoding="utf-8")
     return drill
 
 
@@ -1071,16 +1289,18 @@ def test_a_new_vps_comes_up_from_the_offsite_copy_with_privileged_accounts_suspe
         text = (world.compose_dir / file).read_text(encoding="utf-8")
         (fresh.compose_dir / file).write_text(text, encoding="utf-8")
     env = fresh.compose_dir / ".env"
+    networks = network_keys("172.30.85.0/24")
     kept = [
         line
         for line in env.read_text(encoding="utf-8").splitlines()
-        if not line.startswith(("EDGE_SUBNET=", "REHEARSAL_HTTP", "HTTP_PORT=", "HTTPS_PORT="))
+        if not line.startswith(("REHEARSAL_HTTP", "HTTP_PORT=", "HTTPS_PORT="))
+        and line.split("=", 1)[0] not in networks
     ]
     env.write_text(
         "\n".join(
             [
                 *kept,
-                "EDGE_SUBNET=172.30.85.0/24",
+                *(f"{key}={value}" for key, value in networks.items()),
                 "REHEARSAL_HTTP_PORT=18380",
                 "REHEARSAL_HTTPS_PORT=18743",
                 "HTTP_PORT=18380",

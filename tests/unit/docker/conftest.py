@@ -97,8 +97,8 @@ elif "config --format json" in line:
     env = dict(e.split("=", 1) for e in pathlib.Path(".env").read_text().splitlines() if "=" in e)
     http, https = env.get("PUBLISHED_HTTP_PORT") or "80", env.get("PUBLISHED_HTTPS_PORT") or "443"
     ports = [{"mode": "ingress", "target": target, "published": published, "protocol": protocol}
-             for target, published, protocol in ((80, http, "tcp"), (443, https, "tcp"),
-                                                 (443, https, "udp"))]
+             for target, published, protocol in ((8080, http, "tcp"), (8443, https, "tcp"),
+                                                 (8443, https, "udp"))]
     print(json.dumps({"services": {"caddy": {"ports": ports}, "db": {"image": "postgres"}}}))
 elif "config --images" in line:
     print(f"{os.environ['FAKE_PREFIX']}/gmat-m8@{os.environ['APP_DIGEST']}")
@@ -360,8 +360,13 @@ class World:
     def state_of_a_finished_deploy(self) -> None:
         (self.stack / "deploy.state").write_text("STEP=11\nSTATUS=done\n", encoding="utf-8")
 
-    def _set_env(self, key: str, value: str) -> None:
-        path = self.stack / ".env"
+    def set_env(self, file: str = ".env", **values: str) -> None:
+        """Sets keys of one of the env files, each replacing its line."""
+        for key, value in values.items():
+            self._set_env(key, value, file)
+
+    def _set_env(self, key: str, value: str, file: str = ".env") -> None:
+        path = self.stack / file
         lines = [
             line
             for line in path.read_text(encoding="utf-8").splitlines()
@@ -531,9 +536,21 @@ ENV_FILE = textwrap.dedent(
 )
 
 
+# The hosts deploy.sh's edge check reads (ADR-0034): Django answers APP_DOMAIN, and links in email
+# name it.
+APP_ENV_FILE = textwrap.dedent(
+    """\
+    DJANGO_SECRET_KEY=old-key-value
+    DJANGO_ALLOWED_HOSTS=gmat.test
+    DJANGO_CSRF_TRUSTED_ORIGINS=https://gmat.test
+    """
+)
+
+
 def _checkout(root: Path) -> Path:
-    """The parts of a checkout the host scripts reach: the stack directory and what it reads
-    from ``docker/`` (``init.sh``'s role scripts, the drill's manifest query)."""
+    """The parts of a checkout the host scripts reach: the stack directory (Caddy's files
+    included) and what it reads from ``docker/`` (``init.sh``'s role scripts, the drill's
+    manifest query)."""
     stack = root / "docker_compose" / "gmat_m8"
     stack.mkdir(parents=True)
     for name in ("deploy.sh", "recover.sh", "restore-drill.sh", "init.sh"):
@@ -544,6 +561,8 @@ def _checkout(root: Path) -> Path:
     (stack / "clamav").mkdir()
     for name in ("clamd.conf", "freshclam.conf"):
         shutil.copy2(STACK / "clamav" / name, stack / "clamav" / name)
+    # Caddy's configuration and pages, which deploy.sh checks its uid can read (M13.2).
+    shutil.copytree(STACK / "caddy", stack / "caddy")
     shutil.copytree(ROOT / "docker/postgres/initdb", root / "docker/postgres/initdb")
     (root / "docker/backup").mkdir(parents=True)
     shutil.copy2(ROOT / "docker/backup/manifest.sql", root / "docker/backup/manifest.sql")
@@ -554,9 +573,11 @@ def _checkout(root: Path) -> Path:
 def world(tmp_path: Path) -> Iterator[World]:
     stack = _checkout(tmp_path / "checkout")
     (stack / "backups").mkdir(mode=0o700)
+    for edge in ("tls", "tunnel"):  # as init.sh leaves them (ADR-0034)
+        (stack / edge).mkdir(mode=0o755)
     (stack / ".env").write_text(ENV_FILE, encoding="utf-8")
     (stack / ".env").chmod(0o600)
-    (stack / "app.env").write_text("DJANGO_SECRET_KEY=old-key-value\n", encoding="utf-8")
+    (stack / "app.env").write_text(APP_ENV_FILE, encoding="utf-8")
     (stack / "app.env").chmod(0o600)
     fake = tmp_path / "fake"
     fake.mkdir()

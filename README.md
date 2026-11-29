@@ -49,7 +49,7 @@ A person can hold several roles, each limited to its own branch or projects. Gro
 - **Administration in the app.** Companies, joint ventures, branches, warehouses, units of measure and people are set up and changed on screens of their own, and a change that decides who can see what first shows who it affects. There is no need for the Django admin, which is off by default and read-only when you turn it on.
 - **Your existing data.** Import the catalog, suppliers and projects from CSV or Excel files, using the [templates](docs/import-templates/README.md). A file with any error writes nothing.
 - **Security by default.** Access is checked on every page and every write. Uploaded files are scanned for malware before anything else happens to them, and images are decoded in an isolated container. Read more in [docs/security.md](docs/security.md).
-- **Runs on one server.** Docker Compose on a single VPS, with signed images, deploys that can roll back, encrypted offsite backups and step-by-step [runbooks](docs/runbooks/README.md).
+- **Runs on one server.** Docker Compose on a single VPS, with signed images, deploys that can roll back, encrypted offsite backups and step-by-step [runbooks](docs/runbooks/README.md). A server with no public address can be reached through a Cloudflare tunnel or on the local network, with a certificate you provide ([how](docs/runbooks/edge.md)).
 
 ## Try it locally
 
@@ -166,7 +166,7 @@ Two health endpoints serve the stack's checks: `/healthz/` answers without touch
 | Read | For |
 | --- | --- |
 | [docker_compose/gmat_m8/README.md](docker_compose/gmat_m8/README.md) | The stack: its services, networks and local tools |
-| [docs/runbooks](docs/runbooks/README.md) | Running it: server setup, deploys and rollback, backups and restores, users, email, incidents |
+| [docs/runbooks](docs/runbooks/README.md) | Running it: server setup, a tunnel or a LAN address, deploys and rollback, backups and restores, users, email, incidents |
 | [docs/security.md](docs/security.md) | The threat model, the accepted exceptions and the security baseline |
 | [docs/security-review.md](docs/security-review.md) | The record of every review pass |
 | [docs/adr](docs/adr/README.md) | The architecture decisions and why they were taken |
