@@ -108,7 +108,7 @@ Issues [#64](https://github.com/mano8/gmat-m8/issues/64)–[#69](https://github.
 
 v0.4.0 makes the pilot host's own setup part of the release: the rootless daemon, Caddy without root, the tunnel and the LAN address. The local copies made for v0.1.0 to v0.3.0 go away. Do it outside working hours, in this order.
 
-**The restore drill on the rootless host**
+### The restore drill on the rootless host
 
 - [ ] Before the deploy, write down what is local: the Caddyfile generator, the compose overlay, and the hand-made wrappers that read `backups/` inside the daemon's namespace.
 - [ ] The host passes [vps-setup.md](vps-setup.md#41-docker-rootless) §4.1: the `slirp4netns` drivers, one of the two ways for ports 80 and 443, and nobody in the `docker` group (`getent group docker`). `cosign version` says 3 or newer ([§4.3](vps-setup.md#43-cosign)). Before it changes anything, `deploy.sh` refuses an older `cosign`, another port driver or a port the daemon cannot publish, and warns while someone is in the `docker` group.
@@ -117,7 +117,7 @@ v0.4.0 makes the pilot host's own setup part of the release: the rootless daemon
 - [ ] The offsite storage is set up, and a scheduled dump has reached it (section 2).
 - [ ] The first restore drill has run with v0.4.0's images, **before real data goes in** ([backup-restore.md](backup-restore.md#quarterly-offsite-drill)). Its line is in [drill-log.md](drill-log.md), with a note that it ran under the rootless daemon.
 
-**The tunnel and the LAN from the release's settings**
+### The tunnel and the LAN from the release's settings
 
 - [ ] Follow [edge.md](edge.md#the-order-of-work) from the top: the zone settings, the Access application, the certificate, the tunnel's token, the public hostname, then the host's files and settings. `bash init.sh` checks them and prints the host that the links in email use.
 - [ ] Remove the local Caddyfile generator and the Caddy part of the local overlay. Only what the release cannot do stays local, such as the scanner's image for an arm64 host. If the overlay still publishes Caddy's port, map it to 8080 and 8443 in the container (`443:8443`). Nothing answers on 80 or 443 inside the container any more. You can also remove that port and set `PUBLISHED_HTTP_PORT` and `PUBLISHED_HTTPS_PORT` ([edge.md](edge.md#when-it-does-not-work)).
