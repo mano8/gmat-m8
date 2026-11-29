@@ -374,6 +374,7 @@ Running `./deploy.sh` again with the same version does not do this: it recreates
 | `init.sh` or `deploy.sh` refuses an `EDGE_*` key | the message names the key and what it takes. Only the spellings of [Which setup](#which-setup) exist |
 | `deploy.sh` step 1: `tls/key.pem is uid … mode …` | the key is not the containers' uid's with mode 0400: run `bash init.sh` (rootless), or the `sudo chown` it prints (root daemon) |
 | `deploy.sh` step 3: `Caddy refuses this installation's settings or files` | the last lines say which. Often a key that is not the certificate's, or a certificate in DER instead of PEM |
+| After the upgrade to v0.4.0 the site does not answer on the port a compose overlay of your own publishes | Caddy listens on 8080 and 8443 inside its container since v0.4.0: map the overlay's ports to those (`443:8443`), or remove them and let the production overlay publish (`PUBLISHED_HTTP_PORT`, `PUBLISHED_HTTPS_PORT`) |
 | `dc logs cloudflared`: `x509: certificate is valid for …, not caddy` | the public hostname's Origin Server Name is empty or wrong |
 | `dc logs cloudflared`: `certificate signed by unknown authority` | `tunnel/ca.pem` does not hold the CA that signed `tls/cert.pem`, or the CA Pool path is not `/etc/gmat/tunnel/ca.pem` |
 | `dc logs cloudflared`: an error about the token, or the tunnel stays *Inactive* | `tunnel/token` is not the current token (rotated?), or holds something else: write it again |
