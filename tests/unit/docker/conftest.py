@@ -175,8 +175,25 @@ if "--unix-socket" in args:  # RootlessKit's API, only at the path dockerd-rootl
 if "--config" in args:
     (fake / "curl_config").write_text(sys.stdin.read())
 if "--write-out" in args:
+    trust = [
+        flag if flag == "--insecure" else f"{flag} {args[args.index(flag) + 1]}"
+        for flag in ("--insecure", "--cacert", "--capath")
+        if flag in args
+    ]
     with (fake / "public.log").open("a") as log:
-        log.write(f"{args[args.index('--resolve') + 1]} {url}\n")
+        log.write(" ".join([args[args.index("--resolve") + 1], url, *trust]) + "\n")
+    # Caddy serving this certificate: only --insecure or a pin to that very file (and no
+    # directory of CAs beside it) trusts it; any other check gets no answer, as curl's 60.
+    served = fake / "served_certificate"
+    if served.exists() and "--insecure" not in args:
+        pinned = args[args.index("--cacert") + 1] if "--cacert" in args else None
+        if not (
+            pinned
+            and "--capath /dev/null" in trust
+            and pathlib.Path(pinned).read_bytes() == served.read_bytes()
+        ):
+            print("000", end="")
+            sys.exit(60)
     public = fake / "public_status"
     open_status = public.read_text().strip() if public.exists() else "200"
     print("503" if pathlib.Path("flags/maintenance.on").exists() else open_status, end="")

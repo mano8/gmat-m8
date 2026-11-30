@@ -129,18 +129,34 @@ gates_on() {
     chmod 0644 "$FLAG_WORKER" "$FLAG_MAINTENANCE"
 }
 
-public_status() { # public_status PATH: the status Caddy answers, from outside the containers
-    local domain port insecure=()
+public_status() { # public_status PATH [CURL OPTION...]: the status Caddy answers, from outside the containers
+    local domain port trust=()
     domain=$(env_value APP_DOMAIN)
     # The port the host publishes Caddy's 443 on: a deploy never depends on a host's redirect
     # from 443 to it (ADR-0033 point 3).
     port=${DEPLOY_PUBLIC_PORT:-$(env_value PUBLISHED_HTTPS_PORT)}
     port=${port:-443}
-    # Caddy's internal CA on a local stack; a real domain has a real certificate to check.
-    [ "$domain" != localhost ] || insecure=(--insecure)
+    if [ "$domain" = localhost ]; then
+        trust=(--insecure) # Caddy's internal CA on a local stack
+    elif [ "$(edge_tls)" = files ]; then
+        # The certificate of tls/ and nothing else, not the host's CAs (the directory of them too,
+        # which Debian's curl reads beside --cacert): a private or Origin CA need not be trusted by
+        # the host, and Caddy must serve that very file (ADR-0034 point 5).
+        trust=(--cacert tls/cert.pem --capath /dev/null)
+    fi
     curl --silent --output /dev/null --write-out '%{http_code}' --max-time 10 \
-        --resolve "$domain:$port:127.0.0.1" "${insecure[@]}" \
+        --resolve "$domain:$port:127.0.0.1" "${trust[@]}" "${@:2}" \
         "https://$domain:$port$1" || true
+}
+
+# No answer at all: says so when Caddy does answer, with a certificate the check refuses.
+explain_no_answer() { # explain_no_answer PATH
+    [ "$(public_status "$1" --insecure)" != 000 ] || return 0
+    if [ "$(edge_tls)" = files ]; then
+        say "Caddy answers, but not with the certificate of tls/cert.pem, the only one this check trusts with EDGE_TLS=files. Caddy reads tls/ only when it starts: restart it (docker compose restart caddy, with this installation's -f files)"
+    else
+        say "Caddy answers, but with a certificate this host does not trust for $(env_value APP_DOMAIN)"
+    fi
 }
 
 # Waits end on the clock AND after a few tries: on a host under pressure a single slow call must
@@ -157,6 +173,7 @@ wait_public_status() { # wait_public_status STATUS PATH SECONDS
         sleep 2
     done
     say "$2 answers ${status:-nothing}, expected $1"
+    [ "$status" != 000 ] || explain_no_answer "$2"
     return 1
 }
 

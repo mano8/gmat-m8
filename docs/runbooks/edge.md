@@ -144,7 +144,7 @@ rm other.*
 
 Keep the validity at one year or less. Apple's devices refuse a server certificate valid for more than 825 days, even from a CA you installed.
 
-**Which devices trust the CA.** Every device that opens the LAN address: the phones, tablets and laptops used on site. Install `ca.pem` (never `ca.key`) on each:
+**Which devices trust the CA.** Every device that opens the LAN address: the phones, tablets and laptops used on site. The host itself does not need it: `deploy.sh` checks the site with the certificate of `tls/cert.pem` alone ([Deploy](#7-deploy)). Install `ca.pem` (never `ca.key`) on each:
 
 - **Android:** Settings → Security → Encryption & credentials → Install a certificate → CA certificate.
 - **iPhone and iPad:** open the file to install its profile, then Settings → General → About → Certificate Trust Settings, and turn on full trust for it.
@@ -251,6 +251,8 @@ Any `WARNING:` line needs an answer before you deploy: a certificate close to ex
 
 At step 1 `deploy.sh` checks the same settings and refuses a key or token that is not the containers' uid's with mode 0400. At step 3 it lets Caddy validate its configuration with your files, before the gates. A key that does not match its certificate, or a file Caddy cannot read, stops the deploy there with the site open. At step 4 it starts Caddy, then the connector.
 
+From step 4 on, `deploy.sh` checks the site from the host, as a visitor would. With `EDGE_TLS=files` that check trusts the certificate of `tls/cert.pem` and nothing else, not the host's CAs: the host does not need the private CA or Cloudflare's Origin CA, and Caddy must serve that very file. A Caddy still serving a certificate from before `tls/cert.pem` changed stops the deploy at step 4, behind the gates, and the message says so ([Renewal](#renewal-and-rotation)).
+
 The tunnel turns *Healthy* in the dashboard within a minute. If it does not, `dc logs cloudflared` says why ([When it does not work](#when-it-does-not-work)).
 
 ## 8. The checks after the deploy
@@ -338,7 +340,7 @@ dc run --rm --no-deps -T -e XDG_DATA_HOME=/tmp/data -e XDG_CONFIG_HOME=/tmp/conf
 dc restart caddy                        # a few seconds without the site
 ```
 
-Running `./deploy.sh` again with the same version does not do this: it recreates Caddy only when its settings change, and Caddy reads the files only when it starts. Check the new date in a browser.
+Running `./deploy.sh` again with the same version does not do this: it recreates Caddy only when its settings change, and Caddy reads the files only when it starts. A deploy after a new `cert.pem` without that restart stops at step 4, behind the gates (`Caddy answers, but not with the certificate of tls/cert.pem`): run the last two commands above, then `./deploy.sh X.Y.Z --resume`. Check the new date in a browser.
 
 **The CA**, before its five years run out, or at once if its key may have leaked: make a new CA and a new site certificate, install the new `ca.pem` on every device of your list and in `tunnel/ca.pem`, renew as above, then remove the old CA from the devices. Remove the CA from a device that is lost or leaves the site.
 
@@ -374,6 +376,7 @@ Running `./deploy.sh` again with the same version does not do this: it recreates
 | `init.sh` or `deploy.sh` refuses an `EDGE_*` key | the message names the key and what it takes. Only the spellings of [Which setup](#which-setup) exist |
 | `deploy.sh` step 1: `tls/key.pem is uid … mode …` | the key is not the containers' uid's with mode 0400: run `bash init.sh` (rootless), or the `sudo chown` it prints (root daemon) |
 | `deploy.sh` step 3: `Caddy refuses this installation's settings or files` | the last lines say which. Often a key that is not the certificate's, or a certificate in DER instead of PEM |
+| `deploy.sh` step 4: `/healthz/ answers 000` and `Caddy answers, but not with the certificate of tls/cert.pem` | `tls/cert.pem` changed after Caddy started, and Caddy still serves the one it read then. The gates are on: validate and restart Caddy as in [Renewal](#renewal-and-rotation), then `./deploy.sh X.Y.Z --resume` |
 | After the upgrade to v0.4.0 the site does not answer on the port a compose overlay of your own publishes | Caddy listens on 8080 and 8443 inside its container since v0.4.0: map the overlay's ports to those (`443:8443`), or remove them and let the production overlay publish (`PUBLISHED_HTTP_PORT`, `PUBLISHED_HTTPS_PORT`) |
 | `dc logs cloudflared`: `x509: certificate is valid for …, not caddy` | the public hostname's Origin Server Name is empty or wrong |
 | `dc logs cloudflared`: `certificate signed by unknown authority` | `tunnel/ca.pem` does not hold the CA that signed `tls/cert.pem`, or the CA Pool path is not `/etc/gmat/tunnel/ca.pem` |
