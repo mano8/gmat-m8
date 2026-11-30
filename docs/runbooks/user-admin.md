@@ -86,7 +86,7 @@ Revoke a pending change from the same page. A person who cannot receive on the o
 
 ## Password resets
 
-The person uses **Forgot password** on the sign-in page. A reset never signs them in and the link lives one hour. Inactive accounts get no reset mail. There is nothing for an administrator to do. A password is never set by hand on a shell: `manage changepassword` is disabled and says so, because it writes no audit event a later restore could replay. If the person cannot receive mail on their address anymore, offboard and re-invite instead.
+The person uses **Forgot password** on the sign-in page. A reset never signs them in: it ends on the sign-in page, which says the password changed, and the link lives one hour. Inactive accounts get no reset mail. There is nothing for an administrator to do. A password is never set by hand on a shell: `manage changepassword` is disabled and says so, because it writes no audit event a later restore could replay. If the person cannot receive mail on their address anymore, offboard and re-invite instead.
 
 ## Lost second factor
 
@@ -123,7 +123,7 @@ In-app notifications are deleted by the worker: 30 days after they were read, af
 ## Sessions, inactivity and notices
 
 - **Inactivity.** A session ends after 30 minutes idle on a privileged account and 2 hours on the others, on top of the 12-hour and 14-day limits. Change them in `app.env` (`DJANGO_PRIVILEGED_SESSION_IDLE_SECONDS`, `DJANGO_SESSION_IDLE_SECONDS`, at least 300). A status poll on a page left open does not count as activity. A person who complains of being signed out often: that is this; look at the security log's `session_ended` lines, which give the reason (`idle`, `lifetime`, `epoch`).
-- **Their own sessions.** Everyone has **Sessions** in the menu: where they are signed in, from which address and browser, with a button to end one or all the others. Ask a person who lost a phone or suspects something to start there and change their password. You cannot see or end someone else's from it; offboarding or an MFA reset ends all of a person's sessions.
+- **Their own sessions.** Everyone has **Sessions** in the menu: where they are signed in, from which address and browser, with a button to end one or all the others. Ask a person who lost a phone or suspects something to start there and change their password (**Password**, in the same menu). You cannot see or end someone else's from it; offboarding or an MFA reset ends all of a person's sessions.
 - **Notices.** A password changed or reset, a second factor added or removed, and new recovery codes each send the owner an email with the address and browser it came from. They go through the outbox like all account mail. A person who did not do it should tell you straight away: treat it as an **Account** incident ([incident.md](incident.md)).
 
 ## Accounts a restore suspended
