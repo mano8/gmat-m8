@@ -4,6 +4,10 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Fixed
+
+- **`bash init.sh` no longer adds `COMPOSE_FILE` and `COMPOSE_PATH_SEPARATOR` back to a server's `.env`.** The server runbook deletes both, which load Mailpit, the local mail sink. `init.sh` added them again at every run, as keys missing from the template. It now writes them only when it creates `.env`.
+
 ## [0.4.0] - 2026-11-29
 
 The pilot host's own setup becomes the release's: the server runs Docker's rootless daemon with nobody in the `docker` group, and restores work there ([ADR-0033](https://github.com/mano8/gmat-m8/blob/v0.4.0/docs/adr/0033-rootless-docker-host.md)); Caddy runs as an unprivileged user, so no container that keeps running is root; and a server with no public address can be reached through a Cloudflare tunnel with Access in front, or on the local network, with a certificate you provide ([ADR-0034](https://github.com/mano8/gmat-m8/blob/v0.4.0/docs/adr/0034-edge-modes-opt-in.md)). Every new setting is off by default: a server on ACME is served as before. The server setup is in [docs/runbooks/vps-setup.md](https://github.com/mano8/gmat-m8/blob/v0.4.0/docs/runbooks/vps-setup.md), the tunnel and the LAN in [docs/runbooks/edge.md](https://github.com/mano8/gmat-m8/blob/v0.4.0/docs/runbooks/edge.md), and the move of the pilot host in [docs/runbooks/pilot.md](https://github.com/mano8/gmat-m8/blob/v0.4.0/docs/runbooks/pilot.md#moving-to-v040).

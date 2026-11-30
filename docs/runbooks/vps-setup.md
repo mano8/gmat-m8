@@ -321,7 +321,7 @@ bash init.sh        # creates .env and app.env with generated secrets, mode 0600
 | `SMTP_PASSWORD` | the SMTP account's password. Only the worker receives it |
 | `RESTIC_REPOSITORY`, `RESTIC_PASSWORD`, `RESTIC_REST_USERNAME`, `RESTIC_REST_PASSWORD` (or `AWS_*` for S3) | the **append-only** credentials. `RESTIC_REPOSITORY` must not be empty: `deploy.sh` refuses |
 | `BACKUP_HEARTBEAT_URL` | optional: a dead-man's-switch URL (healthchecks-style) pinged after every successful dump |
-| `COMPOSE_PATH_SEPARATOR`, `COMPOSE_FILE` | **delete both lines**: they add Mailpit, the local mail sink |
+| `COMPOSE_PATH_SEPARATOR`, `COMPOSE_FILE` | **delete both lines**: they add Mailpit, the local mail sink. `bash init.sh` does not add them back |
 | `BIND_IP`, `HTTP_PORT`, `HTTPS_PORT` | leave: the production overlay forces 80 and 443 |
 | `PUBLISHED_HTTP_PORT`, `PUBLISHED_HTTPS_PORT` | leave empty with way A of §4.1, point 3: the stack publishes 80 and 443. With way B, `8080` and `8443`, the ports the host redirects 80 and 443 to |
 | `EDGE_TLS` | `acme` (the default): Caddy gets its certificates from Let's Encrypt. `files` only for a host reached through a tunnel or by its LAN address, with `tls/cert.pem` and `tls/key.pem` ([edge.md](edge.md)) |

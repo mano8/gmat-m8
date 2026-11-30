@@ -9,12 +9,13 @@
 #                                   refused on a rootless daemon
 #   bash init.sh --reset-db [--yes] stop the stack and DELETE the database volume (asks first)
 #
-# Existing env files are never overwritten. Secrets come from /dev/urandom and are written
-# only to the env files; this script prints no secret. backups/ belongs to the containers' uid
-# 1000 as the daemon sees it: under a rootless daemon that is a shifted uid, set through the
-# helper of ops/common.sh (ADR-0033); run init.sh again whenever the daemon changes. So do the
-# edge's secrets once they are in place (tls/key.pem, tunnel/token: ADR-0034), and the edge
-# settings are checked last (ops/checks.py edge): run init.sh again after changing them.
+# Existing env files are never overwritten, and never get back COMPOSE_FILE or
+# COMPOSE_PATH_SEPARATOR (Mailpit), which a server deletes. Secrets come from /dev/urandom and
+# are written only to the env files; this script prints no secret. backups/ belongs to the
+# containers' uid 1000 as the daemon sees it: under a rootless daemon that is a shifted uid, set
+# through the helper of ops/common.sh (ADR-0033); run init.sh again whenever the daemon changes.
+# So do the edge's secrets once they are in place (tls/key.pem, tunnel/token: ADR-0034), and the
+# edge settings are checked last (ops/checks.py edge): run init.sh again after changing them.
 set -euo pipefail
 umask 077
 cd "$(dirname "${BASH_SOURCE[0]}")"
@@ -30,7 +31,7 @@ for arg in "$@"; do
         --reset-db) reset_db=1 ;;
         --yes) assume_yes=1 ;;
         -h | --help)
-            sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'
+            sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
             exit 0
             ;;
         *)
@@ -87,6 +88,10 @@ fill_generated() {
     mv "$tmp" "$file"
 }
 
+# Keys a new env file gets but an existing one never gets back: Mailpit for a local stack,
+# which a server's .env deletes (vps-setup.md), so a later init.sh must not add them again.
+LOCAL_ONLY_KEYS=" COMPOSE_PATH_SEPARATOR COMPOSE_FILE "
+
 # Appends to an existing env file each key of its template that it lacks (introduced by a
 # later release): __GENERATE_*__ values are generated, others copied. Prints key names only.
 add_missing_keys() { # add_missing_keys FILE TEMPLATE
@@ -95,7 +100,8 @@ add_missing_keys() { # add_missing_keys FILE TEMPLATE
         [[ "$line" =~ ^([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]] || continue
         key="${BASH_REMATCH[1]}"
         value="${BASH_REMATCH[2]}"
-        if grep -q "^${key}=" "$file" || [[ "$value" == __FROM_ENV_* ]]; then
+        if grep -q "^${key}=" "$file" || [[ "$value" == __FROM_ENV_* ]] \
+            || [[ "$LOCAL_ONLY_KEYS" == *" $key "* ]]; then
             continue
         fi
         if [[ "$value" =~ ^__GENERATE_[A-Z]+__$ ]]; then
