@@ -38,7 +38,7 @@ dev = [
   "types-openpyxl>=3.1",
 ]
 e2e = [
-  "axe-playwright-python==0.1.8",
+  "axe-playwright-python==0.1.9",
   "pytest-playwright>=0.7",
 ]
 
