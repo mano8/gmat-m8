@@ -53,7 +53,7 @@ services:
   # deploy.sh and recover.sh start Caddy with --no-deps, so they run this first themselves.
   caddy-perms:
     <<: *hardened
-    image: caddy:2.11.9-alpine@sha256:0bbb055bda6793c999bde78b1b5ce3e89f829fb031af2cf50056ea1246559fee
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     user: "0:0"
     cap_add: [CHOWN, DAC_READ_SEARCH]
     network_mode: none
@@ -67,7 +67,7 @@ services:
 
   caddy:
     <<: *hardened
-    image: caddy:2.11.9-alpine@sha256:0bbb055bda6793c999bde78b1b5ce3e89f829fb031af2cf50056ea1246559fee
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     # uid 1000 with no capability (ADR-0034 point 10): it listens on unprivileged ports only, 8080
     # and 8443 unless .env says otherwise, and the production overlay publishes 80 and 443 onto
     # them.
