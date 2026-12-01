@@ -383,6 +383,28 @@ def test_init_adds_the_admin_switch_to_an_existing_env(world: World) -> None:
     assert env.read_text().splitlines()[-1] == "DJANGO_ADMIN_ENABLED=false"
 
 
+def test_init_never_adds_back_the_compose_keys_a_server_deleted(world: World) -> None:
+    """A new .env loads Mailpit for a local stack; a server's .env deletes both keys
+    (vps-setup.md), and a later init.sh, run at every upgrade, leaves them deleted."""
+    for name in (".env", "app.env"):
+        (world.stack / name).unlink()
+    first = world.run("init.sh")
+    assert first.returncode == 0, first.stderr
+    env = world.stack / ".env"
+    lines = env.read_text().splitlines()
+    assert "COMPOSE_FILE=docker-compose.yml:docker-compose.local-mail.yml" in lines
+    assert "COMPOSE_PATH_SEPARATOR=:" in lines
+    kept = [line for line in lines if not line.startswith(("COMPOSE_FILE=", "COMPOSE_PATH_"))]
+    kept.remove(next(line for line in kept if line.startswith("DJANGO_ADMIN_ENABLED=")))
+    env.write_text("\n".join(kept) + "\n")
+    result = world.run("init.sh")
+    assert result.returncode == 0, result.stderr
+    assert "added to .env: DJANGO_ADMIN_ENABLED\n" in result.stdout, "other keys still come back"
+    after = env.read_text().splitlines()
+    assert not [line for line in after if line.startswith(("COMPOSE_FILE=", "COMPOSE_PATH_"))]
+    assert "COMPOSE_PROFILES=" in after, "the edge's profile key is not one of them"
+
+
 def test_the_restore_drill_never_sends() -> None:
     drill = compose("docker-compose.restore-drill.yml")
     assert drill["services"]["worker"]["environment"]["OUTBOUND_EMAIL"] == "off"

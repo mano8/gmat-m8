@@ -40,6 +40,23 @@ def tunnel_mode(world: World) -> None:
     world.set_env("app.env", DJANGO_ALLOWED_HOSTS=f"gmat.test,{TUNNEL}")
 
 
+def serves(world: World, certificate: bytes) -> None:
+    """Caddy serves this certificate: the fake curl gets an answer only by trusting it."""
+    (world.fake / "served_certificate").write_bytes(certificate)
+
+
+def no_waiting(world: World) -> None:
+    """The check from outside gives up at its first answer, so a refusal comes at once."""
+    common = world.stack / "ops" / "common.sh"
+    common.write_text(common.read_text().replace("MIN_TRIES=5", "MIN_TRIES=1"))
+    deploy = world.stack / "deploy.sh"
+    deploy.write_text(
+        deploy.read_text().replace(
+            "wait_public_status 503 /healthz/ 120", "wait_public_status 503 /healthz/ 0"
+        )
+    )
+
+
 @pytest.fixture
 def ready(world: World) -> World:
     world.previously_deployed()
@@ -67,6 +84,25 @@ class TestTheDefaultMode:
         validate = position(log, f"{VALIDATE} caddy caddy validate --config /etc/caddy/Caddyfile")
         assert log[validate].startswith("-- ")
         in_order(log, "pull --quiet caddy db clamd freshclam", "caddy validate", "web migrate-plan")
+
+    def test_the_check_from_outside_trusts_the_host_s_cas(self, ready: World) -> None:
+        """A certificate from ACME: the host's trust store, with no pin and no --insecure."""
+        result = ready.run("deploy.sh", VERSION)
+        assert result.returncode == 0, result.stderr
+        probes = ready.public_probes()
+        assert probes, "the gates were checked from outside"
+        assert not [probe for probe in probes if "--cacert" in probe or "--insecure" in probe]
+
+    def test_a_certificate_the_host_does_not_trust_is_explained(self, ready: World) -> None:
+        serves(ready, b"a certificate from no CA the host knows")
+        no_waiting(ready)
+        result = ready.run("deploy.sh", VERSION)
+        assert result.returncode != 0
+        assert "/healthz/ answers 000, expected 503" in result.stderr
+        assert (
+            "Caddy answers, but with a certificate this host does not trust for gmat.test"
+            in result.stderr
+        )
 
     def test_a_configuration_caddy_refuses_leaves_the_site_open(self, ready: World) -> None:
         ready.fail_on("caddy validate")
@@ -155,6 +191,29 @@ class TestFilesMode:
         assert "tls/cert.pem names gmat.test, valid until " in result.stderr
         log = ready.docker_log()
         assert not [line for line in log if "cloudflared" in line and "rm --stop" not in line]
+
+    def test_the_check_from_outside_trusts_the_file_s_certificate_alone(self, ready: World) -> None:
+        """Not the host's CAs, nor their directory, which Debian's curl reads beside --cacert:
+        the host need not trust a private or Origin CA, and Caddy must serve that very file."""
+        files_mode(ready)
+        serves(ready, (ready.stack / "tls" / "cert.pem").read_bytes())
+        result = ready.run("deploy.sh", VERSION)
+        assert result.returncode == 0, result.stderr
+        probes = ready.public_probes()
+        assert probes, "the gates were checked from outside"
+        assert all(probe.endswith(" --cacert tls/cert.pem --capath /dev/null") for probe in probes)
+
+    def test_a_caddy_serving_another_certificate_stops_behind_the_gates(self, ready: World) -> None:
+        """A certificate replaced in tls/ that Caddy has not read yet: it reads it as it starts."""
+        files_mode(ready)
+        serves(ready, b"the certificate Caddy read before tls/cert.pem changed")
+        no_waiting(ready)
+        result = ready.run("deploy.sh", VERSION)
+        assert result.returncode != 0
+        assert "/healthz/ answers 000, expected 503" in result.stderr
+        assert "Caddy answers, but not with the certificate of tls/cert.pem" in result.stderr
+        assert "docker compose restart caddy" in result.stderr
+        assert ready.gates() == (True, True)
 
 
 class TestTheTunnelMode:
