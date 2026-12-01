@@ -9,7 +9,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
-from django.urls import reverse
+from django.urls import reverse, reverse_lazy
 from django.utils.decorators import method_decorator
 from django.utils.translation import gettext as _
 from django.views.decorators.debug import sensitive_post_parameters
@@ -33,10 +33,13 @@ class PasswordResetFromKeyView(AllauthPasswordResetFromKeyView):
     """allauth's reset view with the token re-validated under the user-row lock.
 
     The key never stays in the address bar: allauth stores it in the session and redirects
-    to a key-less URL. A redemption that loses the race shows the invalid-link page.
+    to a key-less URL. A redemption that loses the race shows the invalid-link page. A reset
+    never signs in, so it ends on the sign-in page, with allauth's message that the password
+    changed, rather than on a page with nowhere to go.
     """
 
     form_class = ResetPasswordKeyForm
+    success_url = reverse_lazy("account_login")
 
     def get_form_class(self) -> Any:
         return ResetPasswordKeyForm
