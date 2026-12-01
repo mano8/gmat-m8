@@ -4,11 +4,25 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-01
+
+Fixes from the pilot's first weeks on v0.4.0: the account menu leads to the password page, a password reset ends on the sign-in page, and a deploy with a certificate from files no longer needs the host to trust its CA. Dependency updates, Gunicorn 27 and Django 6.1.3 among them.
+
+Migrations: none.
+
+Old code works on the new schema: v0.4.0 runs on it, since this release adds no migration. `recover.sh rollback-images` keeps this checkout's compose files and scripts.
+
+**Upgrade:** nothing to do before `./deploy.sh 0.4.1`. A host that added its private CA to the host's trust store for v0.4.0's deploy can remove it once this release is deployed ([edge.md](https://github.com/mano8/gmat-m8/blob/v0.4.1/docs/runbooks/edge.md#7-deploy)).
+
+### Changed
+
+- **Dependencies.** Django 6.1.3 and PyYAML 6.0.4 (patch releases). Gunicorn 27.0.1: it now refuses with 400 a request whose `Transfer-Encoding` does not end with `chunked`, which only Caddy could send and never does; its threaded workers stop more gracefully and read uploads faster. The Caddy 2.11.9 and ClamAV 1.5.4 images are rebuilt on newer bases (same versions, new digests). In CI: the pinned GitHub Actions and Trivy's action move to their latest releases, and the development tools (ruff, djlint, hypothesis, type stubs) too.
+
 ### Fixed
 
 - **Changing one's password has its entry in the account menu.** The page existed, but nothing led to it since the account pages took the application's layout: the menu under a person's name now has **Password** between *Sessions* and *Security*.
 - **A password reset ends on the sign-in page.** After the new password is saved, the person lands on the sign-in page, which says the password changed, instead of a page with nowhere to go. A reset still never signs anyone in.
-- **A deploy with a certificate from files no longer needs the host to trust its CA.** With `EDGE_TLS=files`, `deploy.sh` checks the site from the host with the certificate of `tls/cert.pem` alone, not the host's CAs. Until now a private CA or Cloudflare's Origin CA had to be in the host's trust store, or the deploy stopped at step 4, behind the gates, with only `/healthz/ answers 000`. The check now also proves that Caddy serves that very file. When it gets no answer but Caddy does answer, it says which certificate it refused: in this mode, one Caddy read before `tls/cert.pem` changed, which a restart of Caddy fixes ([edge.md](https://github.com/mano8/gmat-m8/blob/main/docs/runbooks/edge.md#7-deploy)). A host that added the CA to its trust store for v0.4.0 can remove it.
+- **A deploy with a certificate from files no longer needs the host to trust its CA.** With `EDGE_TLS=files`, `deploy.sh` checks the site from the host with the certificate of `tls/cert.pem` alone, not the host's CAs. Until now a private CA or Cloudflare's Origin CA had to be in the host's trust store, or the deploy stopped at step 4, behind the gates, with only `/healthz/ answers 000`. The check now also proves that Caddy serves that very file. When it gets no answer but Caddy does answer, it says which certificate it refused: in this mode, one Caddy read before `tls/cert.pem` changed, which a restart of Caddy fixes ([edge.md](https://github.com/mano8/gmat-m8/blob/v0.4.1/docs/runbooks/edge.md#7-deploy)). A host that added the CA to its trust store for v0.4.0 can remove it.
 - **`bash init.sh` no longer adds `COMPOSE_FILE` and `COMPOSE_PATH_SEPARATOR` back to a server's `.env`.** The server runbook deletes both, which load Mailpit, the local mail sink. `init.sh` added them again at every run, as keys missing from the template. It now writes them only when it creates `.env`.
 
 ## [0.4.0] - 2026-11-29
