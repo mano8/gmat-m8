@@ -39,7 +39,9 @@
                 <td data-label="{% translate 'Legal name' %}">{{ company.legal_name }}</td>
                 <td data-label="{% translate 'Kind' %}">{{ company.get_kind_display }}</td>
                 <td data-label="{% translate 'Branches' %}" class="tabular-nums">{{ company.branch_count }}</td>
-                <td data-label="{% translate 'Status' %}">{% include "organizations/active_status.html" with obj=company %}</td>
+                <td data-label="{% translate 'Status' %}">
+                  {% include "organizations/active_status.html" with obj=company %}
+                </td>
               </tr>
             {% endfor %}
           </tbody>

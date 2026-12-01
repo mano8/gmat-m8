@@ -46,7 +46,9 @@
                     —
                   {% endif %}
                 </td>
-                <td data-label="{% translate 'Status' %}">{% include "organizations/active_status.html" with obj=branch %}</td>
+                <td data-label="{% translate 'Status' %}">
+                  {% include "organizations/active_status.html" with obj=branch %}
+                </td>
               </tr>
             {% endfor %}
           </tbody>

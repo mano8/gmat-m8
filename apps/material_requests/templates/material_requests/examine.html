@@ -319,7 +319,9 @@
     </div>
   {% endif %}
   {% url 'requests:inbox' as inbox_url %}
-  <p class="mt-4">{% include "components/button.html" with href=inbox_url label=_("Approval inbox") variant="link" %}</p>
+  <p class="mt-4">
+    {% include "components/button.html" with href=inbox_url label=_("Approval inbox") variant="link" %}
+  </p>
   {# The request's own dialogs, opened from the menu above (each draws once, whatever the lines). #}
   {% for d in dialogs %}
     {% include "components/action_dialog.html" with d=d %}
