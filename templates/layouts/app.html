@@ -94,10 +94,10 @@
         {% bell %}
         <button type="button"
                 class="btn btn-ghost !rounded-full !px-1.5 md:!pr-3"
-                popovertarget="user-menu"
-                aria-label="{% translate 'Account menu' %}">
+                popovertarget="user-menu">
           {% include "components/avatar.html" with name=request.user.email %}
           <span class="hidden max-w-40 truncate text-sm md:inline">{{ request.user.email }}</span>
+          <span class="sr-only">{% translate "Account menu" %}</span>
           {% icon "chevron-down" classes="hidden size-4 md:block" %}
         </button>
       </header>
