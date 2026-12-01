@@ -24,6 +24,7 @@ FOCUS = """() => {
   return {
     name: el.tagName.toLowerCase() + (el.name ? '#' + el.name : '')
       + (el.dataset.testid ? '[' + el.dataset.testid + ']' : '')
+      + (el.getAttribute('popovertarget') ? '>' + el.getAttribute('popovertarget') : '')
       + ' ' + (el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 40),
     // The picker button inside a date field draws its own ring: the field itself is not
     // :focus-visible then.
@@ -108,7 +109,8 @@ def test_the_tab_order_of_the_shell(browsing: Browsing, person: str, viewport: s
     names = [str(s["name"]) for s in stops]
     assert any("notification-bell" in name for name in names), names
     bell = next(i for i, name in enumerate(names) if "notification-bell" in name)
-    menu = next(i for i, name in enumerate(names) if "Account menu" in name)
+    # The account menu by what it opens: its name starts with the address, cut at 40 characters.
+    menu = next(i for i, name in enumerate(names) if ">user-menu" in name)
     assert bell < menu
     # Whatever the viewport draws first (the top bar or the menu), the content comes after the
     # banner and the side menu, in the document's order.
