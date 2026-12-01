@@ -7,8 +7,10 @@ import pytest
 from allauth.account.forms import default_token_generator
 from allauth.account.utils import user_pk_to_url_str
 from django.core import mail
+from django.template.loader import render_to_string
 from django.test import Client
 from django.urls import NoReverseMatch, reverse
+from django.utils import translation
 
 from apps.accounts.adapters import AccountAdapter, PasswordResetTokenInvalid
 from apps.accounts.models import User
@@ -142,10 +144,25 @@ class TestPasswordReset:
         assert key[-1] not in keyless
         response = client.post(keyless, {"password1": NEW_PASSWORD, "password2": NEW_PASSWORD})
         assert response.status_code == 302
-        assert response["Location"] == reverse("account_reset_password_from_key_done")
+        assert response["Location"] == reverse("account_login")
         assert "_auth_user_id" not in client.session
         user.refresh_from_db()
         assert user.check_password(NEW_PASSWORD)
+
+    def test_a_reset_ends_on_the_sign_in_page_saying_the_password_changed(
+        self, client: Client, make_user: Callable[..., User]
+    ) -> None:
+        user = make_user()
+        keyless = client.get(reset_url(user))["Location"]
+        done = client.post(keyless, {"password1": NEW_PASSWORD, "password2": NEW_PASSWORD})
+        page = client.get(done["Location"])
+        assert page.status_code == 200
+        assert "_auth_user_id" not in client.session
+        with translation.override(page.wsgi_request.LANGUAGE_CODE):
+            changed = render_to_string("account/messages/password_changed.txt").strip()
+        assert changed
+        assert changed in page.content.decode()
+        assert 'name="password"' in page.content.decode()
 
     def test_a_used_token_fails_the_second_time(
         self, client: Client, make_user: Callable[..., User]

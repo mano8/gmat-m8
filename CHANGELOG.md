@@ -6,6 +6,8 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ### Fixed
 
+- **Changing one's password has its entry in the account menu.** The page existed, but nothing led to it since the account pages took the application's layout: the menu under a person's name now has **Password** between *Sessions* and *Security*.
+- **A password reset ends on the sign-in page.** After the new password is saved, the person lands on the sign-in page, which says the password changed, instead of a page with nowhere to go. A reset still never signs anyone in.
 - **A deploy with a certificate from files no longer needs the host to trust its CA.** With `EDGE_TLS=files`, `deploy.sh` checks the site from the host with the certificate of `tls/cert.pem` alone, not the host's CAs. Until now a private CA or Cloudflare's Origin CA had to be in the host's trust store, or the deploy stopped at step 4, behind the gates, with only `/healthz/ answers 000`. The check now also proves that Caddy serves that very file. When it gets no answer but Caddy does answer, it says which certificate it refused: in this mode, one Caddy read before `tls/cert.pem` changed, which a restart of Caddy fixes ([edge.md](https://github.com/mano8/gmat-m8/blob/main/docs/runbooks/edge.md#7-deploy)). A host that added the CA to its trust store for v0.4.0 can remove it.
 - **`bash init.sh` no longer adds `COMPOSE_FILE` and `COMPOSE_PATH_SEPARATOR` back to a server's `.env`.** The server runbook deletes both, which load Mailpit, the local mail sink. `init.sh` added them again at every run, as keys missing from the template. It now writes them only when it creates `.env`.
 

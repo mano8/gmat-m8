@@ -235,7 +235,12 @@ def test_the_user_menu_holds_the_account_links_the_language_the_theme_and_sign_o
     assert menu
     markup = menu.group(0)
     assert people.tech_mad.email in markup
-    for target in ("/account/sessions/", "/account/notifications/", reverse("mfa_index")):
+    for target in (
+        "/account/sessions/",
+        "/account/notifications/",
+        reverse("account_change_password"),
+        reverse("mfa_index"),
+    ):
         assert f'href="{target}"' in markup
     assert 'id="language"' in markup
     assert markup.count('name="theme"') == 3

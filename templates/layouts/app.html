@@ -167,6 +167,12 @@
           </a>
         </li>
         <li>
+          <a class="menu-item" href="{% url 'account_change_password' %}">
+            {% icon "key-round" classes="size-5" %}
+            {% translate "Password" %}
+          </a>
+        </li>
+        <li>
           <a class="menu-item" href="{% url 'mfa_index' %}">
             {% icon "shield-check" classes="size-5" %}
             {% translate "Security" %}
