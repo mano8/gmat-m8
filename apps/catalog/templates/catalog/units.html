@@ -42,7 +42,9 @@
                 <td data-label="{% translate 'Name' %}">{{ unit.name }}</td>
                 <td data-label="{% translate 'Decimals' %}" class="num">{{ unit.decimals }}</td>
                 <td data-label="{% translate 'Materials' %}" class="num">{{ unit.material_count }}</td>
-                <td data-label="{% translate 'Status' %}">{% include "organizations/active_status.html" with obj=unit %}</td>
+                <td data-label="{% translate 'Status' %}">
+                  {% include "organizations/active_status.html" with obj=unit %}
+                </td>
                 <td>
                   <div class="flex flex-wrap items-center justify-end gap-2">
                     {% url 'catalog:edit_unit' unit_id=unit.pk as edit_url %}
