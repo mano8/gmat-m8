@@ -254,7 +254,7 @@ services:
   clamd:
     <<: *clamav
     # x86-64 only: the Debian variant is multi-arch, but ships libxml2 flaws clamd can reach.
-    image: clamav/clamav:1.5.4@sha256:6d87c712e3391e13c1ba6e05dfb074d4b1ddb5a6834b23bb9da990d2a4ef042a
+    image: clamav/clamav:1.5.4@sha256:7054e3f34308c384ea43cd786ea17abf899bd44af40af9f1b099853d7a5c214e
     entrypoint: ["clamd", "--config-file=/etc/gmat/clamd.conf"]
     volumes:
       - ./clamav/clamd.conf:/etc/gmat/clamd.conf:ro
@@ -276,7 +276,7 @@ services:
   # an uploaded file. Four checks a day, as the mirror's terms ask.
   freshclam:
     <<: *clamav
-    image: clamav/clamav:1.5.4@sha256:6d87c712e3391e13c1ba6e05dfb074d4b1ddb5a6834b23bb9da990d2a4ef042a
+    image: clamav/clamav:1.5.4@sha256:7054e3f34308c384ea43cd786ea17abf899bd44af40af9f1b099853d7a5c214e
     entrypoint:
       - freshclam
       - --foreground
