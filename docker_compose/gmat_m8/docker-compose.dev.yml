@@ -80,7 +80,7 @@ services:
 
   # The worker delivers here; the UI is published on the loopback interface only.
   mailpit:
-    image: axllent/mailpit:v1.32.0@sha256:0790692be935ea4420d085694f7985b1f692ca6a8771ab0e0bd8ba75ac180498
+    image: axllent/mailpit:v1.34.0@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
