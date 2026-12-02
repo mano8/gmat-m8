@@ -212,8 +212,8 @@ class TestPasswordReset:
 
 
 class TestPublicOrigin:
-    """Review A-1: the reset link and allauth's mail are the installation's, whatever
-    ``Host`` an accepted request carries (SR1.1, ADR-0004)."""
+    """Review A-1: the reset link, allauth's mail and its failed-login limit are the
+    installation's, whatever ``Host`` an accepted request carries (SR1.1, ADR-0004)."""
 
     PUBLIC = "https://public.example"
 
@@ -265,6 +265,29 @@ class TestPublicOrigin:
         )
         assert response.status_code == 400
         assert queued_security_mail() == []
+
+    def test_the_failed_login_limit_of_an_account_holds_on_every_port(
+        self, client: Client, make_user: Callable[..., User]
+    ) -> None:
+        """``login_failed`` allows five per account in five minutes. allauth keyed it with the
+        ``Host`` header, port included, so each port started a fresh count."""
+        make_user()
+        for port in range(4441, 4446):
+            password_login(
+                client, "tech@example.org", "wrong-password-123", HTTP_HOST=f"testserver:{port}"
+            )
+        response = password_login(client, "tech@example.org", HTTP_HOST="testserver:4446")
+        assert response.status_code == 200
+        assert "_auth_user_id" not in client.session
+
+    def test_a_login_on_another_port_works(
+        self, client: Client, make_user: Callable[..., User]
+    ) -> None:
+        make_user()
+        assert (
+            password_login(client, "tech@example.org", HTTP_HOST="testserver:4446").status_code
+            == 302
+        )
 
 
 class TestLockedRedemption:

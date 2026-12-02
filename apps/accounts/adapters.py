@@ -44,8 +44,8 @@ class PublicSite:
     """What allauth calls the current site, named from ``PUBLIC_BASE_URL``.
 
     Without ``django.contrib.sites``, allauth's ``get_current_site`` is a ``RequestSite``: the
-    ``Host`` header, port included. It signs every account mail, so it may not come from the
-    request.
+    ``Host`` header, port included. It signs every account mail and keys the failed-login limit,
+    so neither may come from the request.
     """
 
     domain: str
@@ -87,6 +87,16 @@ class AccountAdapter(DefaultAccountAdapter):
         """Every allauth mail is signed with the public site, not the ``Host`` header."""
         context = {**context, "current_site": PublicSite.current()}
         return super().render_mail(template_prefix, email, context, headers)
+
+    def _get_login_attempts_cache_key(self, request: HttpRequest, **credentials: Any) -> str:
+        """The per-account failed-login limit, keyed by the public site and the login.
+
+        allauth keys it ``<site domain>:<login>`` and its site is the ``Host`` header, port
+        included, so each port gave the same account a fresh allowance (``login_failed``'s
+        ``key`` part). The public domain is one for the installation.
+        """
+        login = str(credentials.get("email", credentials.get("username", ""))).lower()
+        return f"{PublicSite.current().domain}:{login}"
 
     def get_client_ip(self, request: HttpRequest) -> str:
         """The one client-IP helper, shared with the audit trail (``apps.core.http``)."""
