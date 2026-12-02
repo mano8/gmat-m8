@@ -11,7 +11,7 @@ from django.urls import reverse
 
 from apps.accounts.models import User
 from apps.core.cache import CacheFull, CacheUnavailable
-from apps.core.http import client_ip
+from apps.core.http import client_ip, public_domain, public_url
 from apps.core.middleware import CacheUnavailableMiddleware
 from tests.support import enroll_totp, password_login
 
@@ -224,6 +224,21 @@ class TestClientIp:
             Client(), "tech@example.org", HTTP_X_FORWARDED_FOR="6.6.6.6, 198.51.100.7"
         )
         assert other.status_code == 302
+
+
+class TestPublicUrl:
+    @pytest.mark.parametrize(
+        ("base", "url", "domain"),
+        [
+            ("https://gmat.example", "https://gmat.example/a/b/", "gmat.example"),
+            ("https://gmat.example/", "https://gmat.example/a/b/", "gmat.example"),
+            ("https://localhost:8443/", "https://localhost:8443/a/b/", "localhost:8443"),
+        ],
+    )
+    def test_the_public_origin_and_the_path(self, base: str, url: str, domain: str) -> None:
+        with override_settings(PUBLIC_BASE_URL=base):
+            assert public_url("/a/b/") == url
+            assert public_domain() == domain
 
 
 class TestCacheFailsClosed:

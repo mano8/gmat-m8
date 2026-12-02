@@ -4,9 +4,11 @@ This module is one of the allowlisted homes of non-session principals: the passw
 redemption below runs as the password-reset ``TokenPrincipal`` of plan §3.6.
 """
 
+from dataclasses import dataclass
 from functools import lru_cache
 from io import BytesIO
 from typing import TYPE_CHECKING, Any, cast
+from urllib.parse import urlsplit, urlunsplit
 
 from allauth.account.adapter import DefaultAccountAdapter
 from allauth.account.forms import default_token_generator
@@ -23,7 +25,7 @@ from apps.access.exceptions import TokenRejected
 from apps.access.policy import is_privileged
 from apps.access.principals import TokenKind, TokenPrincipal
 from apps.core.db import atomic_with_lock_timeout
-from apps.core.http import client_ip
+from apps.core.http import client_ip, public_domain, public_url
 from apps.core.locking import LockOrder
 
 if TYPE_CHECKING:
@@ -37,10 +39,54 @@ class PasswordResetTokenInvalid(Exception):
     """The reset token no longer verifies under the user-row lock."""
 
 
+@dataclass(frozen=True)
+class PublicSite:
+    """What allauth calls the current site, named from ``PUBLIC_BASE_URL``.
+
+    Without ``django.contrib.sites``, allauth's ``get_current_site`` is a ``RequestSite``: the
+    ``Host`` header, port included. It signs every account mail, so it may not come from the
+    request.
+    """
+
+    domain: str
+    name: str
+
+    @classmethod
+    def current(cls) -> PublicSite:
+        domain = public_domain()
+        return cls(domain=domain, name=domain)
+
+
+def _on_public_origin(url: str) -> str:
+    """``url`` with its scheme, host and port replaced by ``PUBLIC_BASE_URL``'s."""
+    parts = urlsplit(url)
+    return public_url(urlunsplit(("", "", parts.path, parts.query, parts.fragment)))
+
+
 class AccountAdapter(DefaultAccountAdapter):
     def is_open_for_signup(self, request: HttpRequest) -> bool:
         """Sign-up is closed: accounts only arrive through invitations (M2.6)."""
         return False
+
+    def get_reset_password_from_key_url(self, key: str) -> str:
+        """allauth's reset link on the public origin, never the request's (review A-1).
+
+        allauth builds it with ``request.build_absolute_uri()``, and Django checks the ``Host``
+        header's name but not its port: ``Host: <allowed name>:<any port>`` decided where a
+        genuine reset mail pointed. allauth's path stays; only the origin is replaced.
+        """
+        return _on_public_origin(super().get_reset_password_from_key_url(key))
+
+    def render_mail(
+        self,
+        template_prefix: str,
+        email: str | list[str],
+        context: dict[str, Any],
+        headers: dict[str, str] | None = None,
+    ) -> Any:  # allauth's EmailMessage (``django.core.mail`` stays with the outbox: access rules)
+        """Every allauth mail is signed with the public site, not the ``Host`` header."""
+        context = {**context, "current_site": PublicSite.current()}
+        return super().render_mail(template_prefix, email, context, headers)
 
     def get_client_ip(self, request: HttpRequest) -> str:
         """The one client-IP helper, shared with the audit trail (``apps.core.http``)."""

@@ -26,7 +26,6 @@ from apps.accounts.services.common import (
     INVITATION_PENDING,
     REASON_REPLACED,
     REASON_RESENT,
-    _absolute,
     _hours,
     _lock_and_authorize,
     _normalize_email,
@@ -44,6 +43,7 @@ from apps.accounts.services.grants import (
 from apps.audit.recorder import AuditIdentity, record
 from apps.core import events
 from apps.core.db import db_clock
+from apps.core.http import public_url
 from apps.core.idempotency import execute_once
 from apps.core.locking import LockMode, LockOrder, LockSetChanged, transactional
 from apps.notifications.outbox import expire_security_email, queue_security_email
@@ -52,7 +52,7 @@ from apps.organizations.services import HEAD_OFFICE_CODE
 
 
 def _queue_invitation_email(invitation: Invitation, raw_token: str) -> None:
-    link = _absolute(reverse("invitations:link", args=[raw_token]))
+    link = public_url(reverse("invitations:link", args=[raw_token]))
     queue_security_email(
         address=invitation.email,
         target=invitation,
@@ -414,4 +414,4 @@ def bootstrap_admin(
     )
     record(identity, "invitation.created", obj=invitation, data=_snapshot(invitation))
     events.publish("invitation.created", invitation_id=invitation.pk)
-    return Bootstrap(invitation, _absolute(reverse("invitations:link", args=[raw])), created)
+    return Bootstrap(invitation, public_url(reverse("invitations:link", args=[raw])), created)

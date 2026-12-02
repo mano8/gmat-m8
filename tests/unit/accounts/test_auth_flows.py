@@ -2,6 +2,7 @@
 
 import re
 from collections.abc import Callable
+from typing import Any
 
 import pytest
 from allauth.account.forms import default_token_generator
@@ -208,6 +209,62 @@ class TestPasswordReset:
 
     def test_token_lifetime_is_one_hour(self, settings: object) -> None:
         assert settings.PASSWORD_RESET_TIMEOUT == 3600  # type: ignore[attr-defined]
+
+
+class TestPublicOrigin:
+    """Review A-1: the reset link and allauth's mail are the installation's, whatever
+    ``Host`` an accepted request carries (SR1.1, ADR-0004)."""
+
+    PUBLIC = "https://public.example"
+
+    @pytest.fixture(autouse=True)
+    def public_origin(self, settings: Any) -> None:
+        settings.PUBLIC_BASE_URL = f"{self.PUBLIC}/"
+
+    @pytest.mark.parametrize(
+        "host", ["testserver", "testserver:4444", "localhost", "localhost:1", "testserver:443"]
+    )
+    def test_the_reset_link_points_at_the_public_origin(
+        self, client: Client, make_user: Callable[..., User], host: str
+    ) -> None:
+        make_user()
+        client.post(
+            reverse("account_reset_password"), {"email": "tech@example.org"}, HTTP_HOST=host
+        )
+        [(_, _, body)] = queued_security_mail()
+        links = re.findall(r"https?://\S+", body)
+        assert len(links) == 1
+        assert links[0].startswith(f"{self.PUBLIC}/accounts/password/reset/key/")
+        assert host not in body  # nor in the signature: allauth's site is the public one
+
+    def test_the_link_still_opens_the_reset_page(
+        self, client: Client, make_user: Callable[..., User]
+    ) -> None:
+        make_user()
+        client.post(
+            reverse("account_reset_password"),
+            {"email": "tech@example.org"},
+            HTTP_HOST="testserver:4444",
+        )
+        link = re.search(rf"{self.PUBLIC}(/\S+/)", queued_security_mail()[0][2])
+        assert link is not None
+        keyless = client.get(link.group(1))["Location"]
+        assert keyless.endswith("-set-password/")
+        page = client.get(keyless)
+        assert page.status_code == 200
+        assert 'name="password1"' in page.content.decode()  # the form, not the invalid link
+
+    def test_a_host_outside_the_allowed_ones_is_still_refused(
+        self, client: Client, make_user: Callable[..., User]
+    ) -> None:
+        make_user()
+        response = client.post(
+            reverse("account_reset_password"),
+            {"email": "tech@example.org"},
+            HTTP_HOST="evil.example",
+        )
+        assert response.status_code == 400
+        assert queued_security_mail() == []
 
 
 class TestLockedRedemption:

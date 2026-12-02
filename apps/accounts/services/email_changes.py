@@ -18,7 +18,6 @@ from apps.accounts.services.common import (
     EMAIL_CHANGE_CONFIRMABLE,
     EMAIL_CHANGE_NOTICE_MAIL,
     REASON_REPLACED,
-    _absolute,
     _hours,
     _lock_and_authorize,
     _normalize_email,
@@ -28,6 +27,7 @@ from apps.accounts.services.common import (
 from apps.audit.recorder import record
 from apps.core import events
 from apps.core.db import db_now
+from apps.core.http import public_url
 from apps.core.locking import LockOrder, transactional
 from apps.notifications.outbox import expire_security_email, queue_security_email
 
@@ -47,7 +47,7 @@ def _queue_email_change_emails(
         subject=_subject(gettext("Confirm your new email address")),
         body=render_to_string(
             "accounts/email/email_change_confirm.txt",
-            {**context, "link": _absolute(reverse("email_change:link", args=[confirm_token]))},
+            {**context, "link": public_url(reverse("email_change:link", args=[confirm_token]))},
         ),
         source_ref=EMAIL_CHANGE_CONFIRM_MAIL,
     )
@@ -58,7 +58,7 @@ def _queue_email_change_emails(
         subject=_subject(gettext("Your email address is about to change")),
         body=render_to_string(
             "accounts/email/email_change_notice.txt",
-            {**context, "link": _absolute(reverse("email_change:link", args=[cancel_token]))},
+            {**context, "link": public_url(reverse("email_change:link", args=[cancel_token]))},
         ),
         source_ref=EMAIL_CHANGE_NOTICE_MAIL,
     )

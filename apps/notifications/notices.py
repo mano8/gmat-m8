@@ -44,6 +44,7 @@ from django.utils.translation import gettext as _
 from apps.accounts.models import User
 from apps.core.db import db_now
 from apps.core.events import Event
+from apps.core.http import public_url
 from apps.handovers.models import Handover
 from apps.material_requests import reviewers
 from apps.material_requests.models import MaterialRequest
@@ -56,13 +57,9 @@ from apps.notifications.outbox import queue_notification
 EDIT_BATCH = timedelta(minutes=10)
 
 
-def _absolute(path: str) -> str:
-    return f"{str(settings.PUBLIC_BASE_URL).rstrip('/')}{path}"
-
-
 def _link(notice: Notice, request: MaterialRequest) -> str:
     """The absolute link to the page of ``request`` that ``notice`` leads to."""
-    return _absolute(reverse(NOTICES[notice].page, args=[request.pk]))
+    return public_url(reverse(NOTICES[notice].page, args=[request.pk]))
 
 
 def _queue(

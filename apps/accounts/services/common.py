@@ -32,10 +32,6 @@ REASON_OFFBOARDED = "offboarded"
 # --- emails ----------------------------------------------------------------------------
 
 
-def _absolute(path: str) -> str:
-    return f"{str(settings.PUBLIC_BASE_URL).rstrip('/')}{path}"
-
-
 def _subject(text: str) -> str:
     return f"{settings.ACCOUNT_EMAIL_SUBJECT_PREFIX}{text}"
 

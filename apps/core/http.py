@@ -1,6 +1,7 @@
-"""Request helpers shared by the rate limits and, later, the audit trail."""
+"""Request helpers shared by the rate limits and the audit trail, and the public origin of links."""
 
 import ipaddress
+from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.http import HttpRequest
@@ -50,3 +51,18 @@ def is_htmx(request: HttpRequest) -> bool:
     """
     details = getattr(request, "htmx", None)
     return bool(details) and not getattr(details, "history_restore_request", False)
+
+
+def public_url(path: str) -> str:
+    """The absolute link to ``path`` (``/…``) on the installation's public origin.
+
+    Every link the application puts in a mail starts here (ADR-0004): ``PUBLIC_BASE_URL``, never
+    the request. Django checks a ``Host`` header's name against ``ALLOWED_HOSTS`` but not its
+    port, so a link built from the request points wherever the visitor's ``Host`` says.
+    """
+    return f"{str(settings.PUBLIC_BASE_URL).rstrip('/')}{path}"
+
+
+def public_domain() -> str:
+    """The host (and port, if it names one) of ``PUBLIC_BASE_URL``: the installation's name."""
+    return urlsplit(str(settings.PUBLIC_BASE_URL)).netloc
