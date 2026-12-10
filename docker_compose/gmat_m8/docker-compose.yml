@@ -338,7 +338,7 @@ services:
 
   db:
     <<: *hardened
-    image: postgres:18-alpine@sha256:1018733457011bf88d81db98cf43aac6d5150afc18787dbe204771fedf80ff95
+    image: postgres:19-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
     # The image's own postgres user from the start, with no capability: its entrypoint calls gosu
     # only to drop from root, so gosu never runs. A new volume takes this owner from the image.
     user: "70:70"
