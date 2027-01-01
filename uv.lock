@@ -1523,11 +1523,11 @@ wheels = [
 
 [[package]]
 name = "types-openpyxl"
-version = "3.1.5.20261122"
+version = "3.1.5.20261227"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/e9/5a/30192a8e53334e9457073589a843408198cfab2d9f2c76698819d70bb87d/types_openpyxl-3.1.5.20261122.tar.gz", hash = "sha256:10b4b572021af793fabd87446594e621fc9a222e6e664b6b1f40fd51f638dee3", size = 102103, upload-time = "2026-11-22T08:59:53.69Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/97/6a/2a63238972959cbe5f3dfab1041f170c1237cf2b336592bf2bc79f40edd2/types_openpyxl-3.1.5.20261227.tar.gz", hash = "sha256:819bdc8ea711f1e7cb1d4abf4fc245124cf5efe86ed426df90f1e1fd97874bd0", size = 103476, upload-time = "2026-12-27T07:55:43.388Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/81/12/bf353e0a7c780b4cbc22bf8a32ee9c521e7a87055e1ecf5c99bd35762039/types_openpyxl-3.1.5.20261122-py3-none-any.whl", hash = "sha256:cc6d93aab042fa27f69e9b89f3b7b671d5630e632199326ee3d18c2e22977839", size = 165892, upload-time = "2026-11-22T08:59:52.262Z" },
+    { url = "https://files.pythonhosted.org/packages/82/5b/a6b0fa397a2b6cbd1c7207e1651a2213d0acc674cca7c74c59940ccd80fd/types_openpyxl-3.1.5.20261227-py3-none-any.whl", hash = "sha256:7295b4a9f7e93ba2a03e55654f9bcca22137f0358baae824b0aa197963542e7e", size = 167017, upload-time = "2026-12-27T07:55:42.141Z" },
 ]
 
 [[package]]
