@@ -140,7 +140,7 @@ services:
   # under /etc/gmat/tunnel/, Access) live at Cloudflare (runbook edge.md).
   cloudflared:
     <<: *hardened
-    image: cloudflare/cloudflared:2026.11.2@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6
+    image: cloudflare/cloudflared:2026.12.2@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
     profiles: [tunnel]
     user: "1000:1000"
     # Its metrics stay inside the container: nothing else needs them.
@@ -254,7 +254,7 @@ services:
   clamd:
     <<: *clamav
     # x86-64 only: the Debian variant is multi-arch, but ships libxml2 flaws clamd can reach.
-    image: clamav/clamav:1.5.4@sha256:7054e3f34308c384ea43cd786ea17abf899bd44af40af9f1b099853d7a5c214e
+    image: clamav/clamav:1.5.5@sha256:46eb6eaa5c37f92e472b9347090a5bb09f6d2ed57a0fce36af0843ddea98eddd
     entrypoint: ["clamd", "--config-file=/etc/gmat/clamd.conf"]
     volumes:
       - ./clamav/clamd.conf:/etc/gmat/clamd.conf:ro
@@ -276,7 +276,7 @@ services:
   # an uploaded file. Four checks a day, as the mirror's terms ask.
   freshclam:
     <<: *clamav
-    image: clamav/clamav:1.5.4@sha256:7054e3f34308c384ea43cd786ea17abf899bd44af40af9f1b099853d7a5c214e
+    image: clamav/clamav:1.5.5@sha256:46eb6eaa5c37f92e472b9347090a5bb09f6d2ed57a0fce36af0843ddea98eddd
     entrypoint:
       - freshclam
       - --foreground
