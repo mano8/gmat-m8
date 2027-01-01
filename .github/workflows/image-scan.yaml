@@ -105,7 +105,7 @@ jobs:
           password: ${{ github.token }}
 
       - name: Trivy report (all severities, exceptions not applied)
-        uses: aquasecurity/trivy-action@38b337fff0a2f984d5be173c99e3f633438167ec # master
+        uses: aquasecurity/trivy-action@475ab18123c21804f6ef7a5d0f5c80d7f136cc78 # master
         env:
           TRIVY_IGNOREFILE: ""
           TRIVY_PLATFORM: ${{ matrix.platform }}
@@ -122,7 +122,7 @@ jobs:
       - name: Trivy gate (HIGH and CRITICAL, vulnerabilities and secrets)
         id: gate
         continue-on-error: true
-        uses: aquasecurity/trivy-action@38b337fff0a2f984d5be173c99e3f633438167ec # master
+        uses: aquasecurity/trivy-action@475ab18123c21804f6ef7a5d0f5c80d7f136cc78 # master
         env:
           TRIVY_PLATFORM: ${{ matrix.platform }}
         with:
